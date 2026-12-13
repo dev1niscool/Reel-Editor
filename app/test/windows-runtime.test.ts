@@ -268,10 +268,12 @@ it.runIf(nativeWindows)('checks the native PowerShell script rejects a non-Micro
   const [exe, args, opts] = state.spawn.mock.calls[1]
   const data = await fs.readFile(installedPython)
   await fs.writeFile(join(root, 'VC_redist.x64.exe'), data, {flag:'wx'})
+  // Windows can take tens of seconds to validate the signing chain on a fresh VM.
+  // Bound the subprocess separately and give Vitest time to check its exit status.
   const result = native.spawnSync(exe, args, {
-    cwd: root, windowsHide: true, encoding: 'utf8', timeout: 30_000, input: 'DECLINE\n',
+    cwd: root, windowsHide: true, encoding: 'utf8', timeout: 90_000, input: 'DECLINE\n',
     env: { ...opts.env, REEL_EXPECTED_SHA256: crypto.createHash('sha256').update(data).digest('hex') }
   })
   expect(result.status, result.stderr).toBe(2)
   expect(result.stdout).not.toContain('VERIFIED')
-})
+}, 120_000)
