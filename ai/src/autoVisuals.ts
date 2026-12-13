@@ -176,7 +176,7 @@ export async function addFirstVisuals(ctx:ToolContext,session?:AbortSignal):Prom
       if(!file)continue
       const video=isVideo(file.ref)
       const id=nextBrollId(p)
-      p.broll.push({id,anchor:slot.anchor,asset:file.ref,treatment:video?'full-frame':'card-above-head',leadIn:.13,params:{}})
+      p.broll.push({id,anchor:slot.anchor,asset:file.ref,treatment:video?'full-frame':'card-above-head',leadIn:.13,params:video?{fit:'cover'}:{}})
       if(validateProject(p,t).length) { p.broll.pop();continue }
       added.push(id)
       if(video)videos.add(id)
