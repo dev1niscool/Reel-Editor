@@ -1,0 +1,265 @@
+// Wikimedia Commons is contacted only by search() and importImage(). The renderer supplies
+// search text or an opaque result ID. It never supplies a URL, library path or credit.
+import { nativeImage } from 'electron'
+import { randomUUID } from 'node:crypto'
+import { promises as fs } from 'node:fs'
+import { join } from 'node:path'
+import type { LibraryFile, ReelApi, StockImage } from '../shared/api'
+import { binDir, libraryDir, reelEditorRoot } from './paths'
+import { mediaUrl } from './media-url'
+
+const COMMONS = 'https://commons.wikimedia.org'
+const USER_AGENT = 'ReelEditor/1.0 (https://github.com/dev1niscool/Reel-Editor)'
+const RESULTS = 10
+const PREVIEW_BYTES = 512 * 1024
+const IMPORT_BYTES = 12 * 1024 * 1024
+const CACHE_MS = 30 * 60_000
+const error = (code: string, userMessage: string) => ({ code, userMessage })
+const invalid = () => error('STOCK_INVALID', 'Wikimedia Commons did not return a usable image.')
+
+interface Options {
+  request: typeof fetch
+  openExternal: (url: string) => Promise<void>
+}
+
+type Mime = 'image/jpeg' | 'image/png'
+type Credits = Pick<StockImage, 'title' | 'author' | 'license' | 'source'>
+interface Candidate {
+  credit: Credits
+  mime: Mime
+  preview: string
+  download: string
+}
+
+interface Page {
+  ns?: number
+  index?: number
+  title?: string
+  imageinfo?: { mime?: string; thumburl?: string; extmetadata?: Record<string, { value?: string }> }[]
+}
+
+function searchUrl(query: string): string {
+  const params = new URLSearchParams({
+    action: 'query', format: 'json', generator: 'search', gsrnamespace: '6',
+    gsrsearch: query + ' filetype:bitmap incategory:CC-Zero', gsrlimit: String(RESULTS),
+    prop: 'imageinfo', iiprop: 'url|mime|extmetadata', iiurlwidth: '320'
+  })
+  return COMMONS + '/w/api.php?' + params
+}
+
+// Artist is commonly an HTML link. Only keep a short plain-text label, never attributes.
+function artist(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  return value.slice(0, 4096).replace(/<[^>]*>/g, ' ').replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/&nbsp;/gi, ' ')
+    .replace(/[<>\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)
+}
+
+function candidate(page: Page): Candidate | null {
+  const info = page?.imageinfo?.[0]
+  const meta = info?.extmetadata
+  if (page?.ns !== 6 || typeof page.title !== 'string' || !page.title.startsWith('File:')) return null
+  if (!info || (info.mime !== 'image/jpeg' && info.mime !== 'image/png') || typeof info.thumburl !== 'string') return null
+  // Category membership alone does not guarantee CC0. Discard conflicting license data.
+  if (meta?.LicenseShortName?.value !== 'CC0' || (meta.License && meta.License.value !== 'cc0')
+      || (meta.LicenseUrl && !/^https?:\/\/creativecommons\.org\/publicdomain\/zero\/1\.0(?:\/|$)/.test(meta.LicenseUrl.value ?? ''))
+      || (meta.AttributionRequired && meta.AttributionRequired.value !== 'false') || meta.Restrictions?.value) return null
+  const file = page.title.slice(5).replaceAll(' ', '_')
+  if (!file || file.length > 255 || /[\\/%?#<>:\p{Cc}\p{Cf}]/u.test(file)) return null
+  if (!(info.mime === 'image/jpeg' ? /\.jpe?g$/i : /\.png$/i).test(file)) return null
+  try {
+    const u = new URL(info.thumburl)
+    if (u.origin !== 'https://thumb.wikimedia.org' && u.origin !== 'https://upload.wikimedia.org') return null
+    if (u.username || u.password || u.hash) return null
+    const path = /^\/wikipedia\/commons\/thumb\/([0-9a-f])\/\1[0-9a-f]\/([^/]+)\/(320|330)px-([^/]+)$/.exec(u.pathname)
+    if (!path || decodeURIComponent(path[2]) !== file || decodeURIComponent(path[4]) !== file) return null
+    // Never follow supplied originals, description links, UTM parameters or arbitrary sizes.
+    const preview = u.origin + u.pathname
+    const download = preview.slice(0, preview.lastIndexOf('/') + 1) + '1920px-' + path[4]
+    const title = file.replace(/\.[^.]+$/, '').replaceAll('_', ' ').trim()
+    const source = COMMONS + '/wiki/File:' + encodeURIComponent(file)
+    const credit = { title, author: artist(meta.Artist?.value) || 'Unknown creator', license: 'CC0', source }
+    return { credit, mime: info.mime, preview, download }
+  } catch {
+    return null
+  }
+}
+
+async function read(request: typeof fetch, url: string, mime: string, limit: number, signal: AbortSignal): Promise<Buffer> {
+  signal.throwIfAborted()
+  const response = await request(url, {
+    method: 'GET', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
+    headers: { 'User-Agent': USER_AGENT, Accept: mime, 'Cache-Control': 'no-store' }, signal
+  })
+  const reader = response.body?.getReader()
+  if (!reader) throw invalid()
+  try {
+    if (response.status !== 200 || response.redirected || (response.url && response.url !== url)
+      || response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== mime
+      || Number(response.headers.get('content-length')) > limit) throw invalid()
+    const chunks: Uint8Array[] = []
+    let size = 0
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > limit) throw invalid() // includes responses without Content-Length and decompressed data
+      chunks.push(value)
+    }
+    return Buffer.concat(chunks, size)
+  } finally {
+    await reader.cancel().catch(() => {})
+  }
+}
+
+// Bound memory before invoking the image decoder. Accept PNG and ordinary 8-bit JPEG headers.
+function dimensions(data: Buffer, mime: Mime): [number, number] {
+  if (mime === 'image/png') {
+    if (data.length < 33 || data.readBigUInt64BE() !== 0x89504e470d0a1a0an
+        || data.readUInt32BE(8) !== 13 || data.toString('ascii', 12, 16) !== 'IHDR') throw invalid()
+    return [data.readUInt32BE(16), data.readUInt32BE(20)]
+  }
+  if (data.length < 12 || data.readUInt16BE(0) !== 0xffd8 || data.readUInt16BE(data.length - 2) !== 0xffd9) throw invalid()
+  let i = 2
+  while (i + 4 < data.length && data[i++] === 0xff) {
+    while (data[i] === 0xff) i++
+    const marker = data[i++]
+    if (i + 2 > data.length || marker === 0xda || marker === 0xd9) break
+    const length = data.readUInt16BE(i)
+    if (length < 2 || i + length > data.length) break
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4) {
+      if (marker > 0xc2 || length < 8 || data[i+2] !== 8) break
+      return [data.readUInt16BE(i+5), data.readUInt16BE(i+3)]
+    }
+    i += length
+  }
+  throw invalid()
+}
+
+async function picture(request: typeof fetch, item: Candidate, preview: boolean, signal: AbortSignal): Promise<Buffer> {
+  const limit = preview ? PREVIEW_BYTES : IMPORT_BYTES
+  const raw = await read(request, preview ? item.preview : item.download, item.mime, limit, signal)
+  const [width, height] = dimensions(raw, item.mime)
+  if (!width || !height || width > (preview ? 330 : 1920) || height > (preview ? 1000 : 3840)) throw invalid()
+  const image = nativeImage.createFromBuffer(raw)
+  const size = image.getSize()
+  if (image.isEmpty() || size.width !== width || size.height !== height) throw invalid()
+  // Use a fresh bitmap. Returning the input PNG could also return its text, EXIF and GPS data.
+  const pixels = nativeImage.createFromBitmap(image.toBitmap(), { width, height })
+  const clean = item.mime === 'image/png' ? pixels.toPNG() : pixels.toJPEG(preview ? 82 : 92)
+  if (!clean.length || clean.length > limit) throw invalid()
+  return clean
+}
+
+async function save(item: Candidate, data: Buffer): Promise<LibraryFile> {
+  const root = reelEditorRoot()
+  const library = libraryDir()
+  const dir = binDir('images')
+  if (/^[\\/]{2}/.test(root)) throw invalid()
+  await fs.mkdir(root, { recursive: true })
+  // Refuse a link in either library component before creating anything below it.
+  for (const path of [library, dir]) {
+    try { await fs.mkdir(path) }
+    catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e }
+    if (!(await fs.lstat(path)).isDirectory()) throw invalid()
+  }
+  const title = item.credit.title.replace(/[^\p{L}\p{N} -]+/gu, ' ').replace(/\s+/g, ' ').slice(0, 50).trim()
+  const suffix = item.mime === 'image/png' ? 'png' : 'jpg'
+  const name = 'Commons ' + title + ' - ' + randomUUID().slice(0, 8) + '.' + suffix
+  const path = join(dir, name)
+  const sidecar = join(dir, '.' + name + '.credits.json')
+  const credit = { ...item.credit, provider: 'Wikimedia Commons', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' }
+  const file = await fs.open(path, 'wx', 0o600)
+  let credits: fs.FileHandle | undefined
+  let complete = false
+  try {
+    credits = await fs.open(sidecar, 'wx', 0o600)
+    await credits.writeFile(JSON.stringify(credit, null, 2) + '\n')
+    await file.writeFile(data)
+    const st = await file.stat()
+    complete = true
+    return { name, path, size: st.size, url: mediaUrl(path, st.mtimeMs), modifiedAt: st.mtime.toISOString() }
+  } finally {
+    await Promise.all([file.close(), credits?.close()])
+    if (!complete) {
+      await fs.unlink(path).catch(() => {})
+      if (credits) await fs.unlink(sidecar).catch(() => {})
+    }
+  }
+}
+
+export function createStockLibrary({ request, openExternal }: Options): ReelApi['stock'] {
+  const results = new Map<string, Candidate>()
+  let expires = 0
+  let searching = false
+  let importing = false
+  const lookup = (id: string): Candidate => {
+    if (Date.now() >= expires) results.clear()
+    const entry = results.get(id)
+    if (!entry) throw error('STOCK_EXPIRED', 'Please search again to select a photo.')
+    return entry
+  }
+
+  return {
+    async search(input) {
+      const query = typeof input === 'string' ? input.trim().replace(/\s+/g, ' ') : ''
+      if (!query) return []
+      if (query.length > 100 || /[\p{Cc}\p{Cf}]/u.test(query)) throw error('STOCK_QUERY', 'Use up to 100 characters for your search.')
+      if (searching) throw error('STOCK_BUSY', 'Please wait for your previous search to finish.')
+      searching = true
+      try {
+        const deadline = AbortSignal.timeout(18_000)
+        const json = await read(request, searchUrl(query), 'application/json', 1024 * 1024, deadline)
+        const data: { error?: unknown; query?: { pages?: Record<string, Page> } } = JSON.parse(json.toString('utf8'))
+        if (data.error) throw invalid()
+        const pages = Object.values(data.query?.pages ?? {}).slice(0, RESULTS).sort((a,b) => (a?.index ?? 0) - (b?.index ?? 0))
+        const items = pages.map(candidate).filter((item) => item !== null)
+        const found = new Map<string, Candidate>()
+        const previews: StockImage[] = []
+        let next = 0
+        // Never let one slow thumbnail block the rest or create an unbounded batch.
+        const worker = async (): Promise<void> => {
+          while (next < items.length && !deadline.aborted) {
+            const index = next++
+            const item = items[index]
+            try {
+              const data = await picture(request, item, true, AbortSignal.any([deadline, AbortSignal.timeout(6500)]))
+              const id = randomUUID()
+              found.set(id, item)
+              previews[index] = { id, ...item.credit, thumbnail: 'data:' + item.mime + ';base64,' + data.toString('base64') }
+            } catch { /* An individual missing or invalid thumbnail is skipped. */ }
+          }
+        }
+        await Promise.all([worker(), worker(), worker()])
+        if (items.length && !found.size) throw invalid()
+        results.clear()
+        for (const [id, item] of found) results.set(id, item)
+        expires = Date.now() + CACHE_MS
+        return previews.filter(Boolean)
+      } catch {
+        // Fetch errors can contain the query or URL. Never surface or log them.
+        throw error('STOCK_SEARCH', 'Could not get photos from Wikimedia Commons. Check your connection and try again.')
+      } finally {
+        searching = false
+      }
+    },
+    async importImage(id) {
+      const item = lookup(id)
+      if (importing) throw error('STOCK_BUSY', 'Please wait for your previous photo to finish saving.')
+      importing = true
+      try {
+        const image = await picture(request, item, false, AbortSignal.timeout(20_000))
+        return await save(item, image)
+      } catch {
+        throw error('STOCK_IMPORT', 'Could not save this photo to your image library. Try another photo or check available space.')
+      } finally {
+        importing = false
+      }
+    },
+    async openSource(id) {
+      const item = lookup(id)
+      try { await openExternal(item.credit.source) }
+      catch { throw error('STOCK_SOURCE', 'Could not open this photo’s page in your browser.') }
+    }
+  }
+}

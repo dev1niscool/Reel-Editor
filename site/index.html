@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#101011">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>Reel Editor — Turn raw takes into finished reels</title>
+  <meta name="description" content="Cut pauses, add captions and mix music under your voice. Download Reel Editor, the free, open-source video editor for Windows, Mac and Linux.">
+  <meta property="og:title" content="Reel Editor — You shoot. It edits.">
+  <meta property="og:description" content="From raw take to captioned vertical video, right on your computer. Free for Windows, Mac and Linux.">
+  <meta property="og:url" content="https://dev1niscool.github.io/Reel-Editor/">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://dev1niscool.github.io/Reel-Editor/assets/social.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Reel Editor with a frame from Chasing daylight above a filmstrip and a waveform. You shoot. It edits.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://dev1niscool.github.io/Reel-Editor/">
+  <link rel="icon" type="image/svg+xml" href="./assets/mark.svg">
+  <link rel="preload" href="./assets/sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./assets/portrait.webp" as="image">
+  <link rel="stylesheet" href="./landing.css">
+  <script type="module" src="./landing.mjs"></script>
+</head>
+<body id="top">
+  <a href="#main" class="skip">Skip to content</a>
+  <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" class="definitions">
+    <defs>
+      <symbol id="arrow-up" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-6.5-6.5L20 12l-6.5 6.5"/></symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+      <symbol id="github" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.59.11.8-.25.8-.56l-.02-2.16c-3.26.72-3.95-1.39-3.95-1.39-.53-1.34-1.31-1.7-1.31-1.7-1.07-.72.08-.71.08-.71 1.18.08 1.8 1.21 1.8 1.21 1.04 1.78 2.74 1.27 3.41.97.11-.75.41-1.27.75-1.57-2.6-.29-5.34-1.29-5.34-5.75 0-1.27.46-2.31 1.21-3.12-.12-.3-.52-1.48.12-3.08 0 0 .98-.31 3.2 1.19a11.24 11.24 0 0 1 5.82 0c2.22-1.5 3.2-1.19 3.2-1.19.64 1.6.24 2.78.12 3.08.75.81 1.21 1.85 1.21 3.12 0 4.47-2.74 5.45-5.35 5.74.42.37.79 1.07.79 2.16l-.01 3.2c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/></symbol>
+      <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 4.4c0-1.6 1.5-2.35 2.8-1.55l12 7.6c1.16.74 1.16 2.36 0 3.1l-12 7.6C7.5 21.96 6 21.19 6 19.6Z"/></symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4.8" d="M7.5 5v14m9-14v14"/></symbol>
+      <symbol id="sound" viewBox="0 0 24 24"><path d="M11 4 5.5 9H2v6h3.5l5.5 5zM15.5 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+      <symbol id="mute" viewBox="0 0 24 24"><path d="M11 4 5.5 9H2v6h3.5l5.5 5zM16 9l6 6m0-6-6 6"/></symbol>
+      <symbol id="exit" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></symbol>
+      <symbol id="scissors" viewBox="0 0 24 24"><circle cx="5.5" cy="6" r="3.3"/><circle cx="5.5" cy="18" r="3.3"/><path d="M8.2 8.1 21 20M8.2 15.9 21 4"/></symbol>
+      <symbol id="captions" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M10 10a2.5 2.5 0 1 0 0 4m8-4a2.5 2.5 0 1 0 0 4"/></symbol>
+      <symbol id="stack" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></symbol>
+      <symbol id="audio" viewBox="0 0 24 24"><path d="M2 10v4m4-8v12m4-15v18m4-13v8m4-11v14m4-9v4"/></symbol>
+      <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></symbol>
+      <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+      <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+      <symbol id="menu" viewBox="0 0 24 24"><path d="M3 8h18M3 16h18"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="above">
+    <header class="topbar wrap">
+      <a class="brand" href="#top" aria-label="Reel Editor home"><img width="40" height="40" src="./assets/mark.svg" alt="">Reel Editor</a>
+      <nav class="primary-nav" id="primary-nav" aria-label="Main">
+        <a href="#features">Features</a>
+        <a href="#how-it-works">How it works</a>
+        <a href="#faq">FAQ</a>
+        <a class="mobile-source" href="https://github.com/dev1niscool/Reel-Editor">GitHub <svg><use href="#arrow-up"/></svg></a>
+      </nav>
+      <div class="top-actions">
+        <a class="repository" aria-label="Reel Editor on GitHub" href="https://github.com/dev1niscool/Reel-Editor"><svg><use href="#github"/></svg>GitHub</a>
+        <a class="btn small light" href="#download"><svg><use href="#down"/></svg>Download</a>
+        <button id="nav-toggle" class="round menu" aria-controls="primary-nav" aria-expanded="false" aria-label="Open menu"><svg><use href="#menu"/></svg></button>
+      </div>
+    </header>
+    <main id="main">
+      <section class="hero wrap" aria-labelledby="headline">
+        <div class="horizon" aria-hidden="true"></div>
+        <div class="intro">
+          <h1 id="headline">You shoot.<br>It <em>edits.</em></h1>
+          <p>Turn raw footage into a finished reel. Cut the pauses, add captions and mix music right on your computer.</p>
+          <div class="actions">
+            <a class="btn hot" href="#download"><svg><use href="#down"/></svg>Download app</a>
+            <button class="btn ghost" id="watch"><svg><use href="#play"/></svg>Watch demo</button>
+          </div>
+          <p class="footnote"><svg><use href="#lock"/></svg> Free &amp; open source <span>·</span> No sign-up</p>
+        </div>
+
+        <div class="stage" id="stage" role="group" aria-label="Interactive sample reel">
+          <div class="glow"></div>
+          <div class="stack">
+            <button class="photo left" data-jump="4.4" aria-label="Preview the ocean shot">
+              <img width="450" height="800" src="./assets/ocean.webp" alt="Blue Pacific surf">
+            </button>
+            <button class="photo right" data-jump="11.3" aria-label="Preview the sunset shot">
+              <img width="450" height="800" src="./assets/sunset.webp" alt="The sun setting through tall grasses">
+            </button>
+            <div class="front photo">
+              <img class="key-art" width="941" height="1672" fetchpriority="high" src="./assets/portrait.webp" alt="A hiker filming a golden hour story on the coast">
+              <video id="trailer" playsinline preload="none" poster="./assets/portrait.webp" src="./assets/demo.mp4" aria-label="Chasing daylight sample" aria-describedby="transcript"></video>
+              <div class="framing" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+              <div class="rec" aria-hidden="true"><b></b> REC</div>
+              <div class="poster-text" aria-hidden="true">Chasing<br><strong>daylight</strong></div>
+              <div class="lines" aria-hidden="true"></div>
+              <button class="hit" aria-label="Play sample reel"></button>
+              <button class="round audio" aria-label="Mute sample"><svg><use href="#sound"/></svg></button>
+            </div>
+          </div>
+          <div class="console">
+            <button class="round transport" aria-label="Play sample reel"><svg><use href="#play"/></svg></button>
+            <div class="tracks">
+              <div class="ticks"></div><div class="film"></div><div class="wave"></div>
+              <div class="needle"></div>
+              <input id="seek" type="range" min="0" max="14.4" step="0.01" value="0" aria-label="Scrub sample reel">
+            </div>
+            <div class="readout"><output for="seek">00:00</output><span>00:14</span></div>
+          </div>
+          <p class="player-error" role="alert" hidden></p>
+        </div>
+      </section>
+      <section class="workflow wrap" id="features" aria-labelledby="features-title">
+        <div class="section-head">
+          <div>
+            <h2 id="features-title">One take<span>.</span><br>Four ways to edit<span>.</span></h2>
+          </div>
+          <p>Hear the difference a cut makes. Jump to a word, change the captions or swap the soundtrack on this sample.</p>
+        </div>
+        <div class="playground">
+          <div class="chooser" role="group" aria-label="Explore editing tools">
+            <button class="choice" aria-pressed="true" data-part="cut"><svg><use href="#scissors"/></svg><span data-short="Cut">Cut by word<small>Shorten long pauses and cut repeated takes. Click a word to hear its exact spot in the video.</small></span></button>
+            <button class="choice" aria-pressed="false" data-part="text"><svg><use href="#captions"/></svg><span data-short="Captions">Style the captions<small>Transcribe speech locally. Change the color and size, fix a word, then save timed subtitles with your reel.</small></span></button>
+            <button class="choice" aria-pressed="false" data-part="visuals"><svg><use href="#stack"/></svg><span data-short="B-roll">Layer in B-roll<small>Pin an image, a clip or an animated title to a phrase. It stays with your words as the timing changes.</small></span></button>
+            <button class="choice" aria-pressed="false" data-part="music"><svg><use href="#audio"/></svg><span data-short="Music">Mix the soundtrack<small>Pick a song, skip the intro and let the editor lower the music under speech. Try the three included scores here.</small></span></button>
+          </div>
+          <div class="lab" data-part="cut">
+            <div class="light-table">
+              <div class="preview">
+                <video id="example" src="./assets/demo.mp4" poster="./assets/coast.webp" playsinline preload="none" aria-label="Feature preview" aria-describedby="transcript"></video>
+                <div class="clip-overlay"><img loading="lazy" width="450" height="800" alt="" src="./assets/cliff.webp"><span>THE<br>COAST</span></div>
+                <div class="lines" aria-hidden="true"></div>
+                <button class="round sample-play" aria-label="Play tool preview"><svg><use href="#play"/></svg></button>
+              </div>
+              <div class="experiment">
+                <div data-mode="cut">
+                  <span class="micro">Try the transcript</span>
+                  <div class="excerpt" aria-label="Jump to a word"></div>
+                  <button class="switch" aria-pressed="true" id="shorten"><i></i>Shorten pauses</button>
+                </div>
+                <div data-mode="text" hidden>
+                  <span class="micro">Caption style</span>
+                  <div class="swatches" aria-label="Caption color">
+                    <button class="orange" aria-pressed="true" aria-label="Orange"></button>
+                    <button class="yellow" aria-pressed="false" aria-label="Yellow"></button>
+                    <button class="green" aria-pressed="false" aria-label="Mint"></button>
+                    <button class="white" aria-pressed="false" aria-label="White"></button>
+                  </div>
+                  <label for="sizing">Text size</label>
+                  <input type="range" id="sizing" min="85" max="145" value="108">
+                </div>
+                <div data-mode="visuals" hidden>
+                  <span class="micro">Pin a cutaway</span>
+                  <p>Show the cliffs when you hear the phrase <mark>“whole coast”</mark>.</p>
+                  <button class="switch" aria-pressed="true" id="layer"><i></i>Cutaway on</button>
+                </div>
+                <div data-mode="music" hidden>
+                  <span class="micro">Original scores</span>
+                  <div class="songs">
+                    <button data-song="afterglow" aria-pressed="true"><svg><use href="#audio"/></svg> Afterglow</button>
+                    <button data-song="paper-planes" aria-pressed="false"><svg><use href="#audio"/></svg> Paper Planes</button>
+                    <button data-song="night-drive" aria-pressed="false"><svg><use href="#audio"/></svg> Night Drive</button>
+                  </div>
+                  <label for="mix">Music level</label><input type="range" id="mix" min="0" max="75" value="18">
+                </div>
+              </div>
+            </div>
+            <div class="lab-footer"><span>Chasing daylight</span><span>Interactive demo</span></div>
+          </div>
+          <p class="mobile-explanation" aria-live="polite">Shorten long pauses and cut repeated takes. Tap a word to hear its exact spot in the video.</p>
+        </div>
+      </section>
+      <section class="studio" id="how-it-works" aria-labelledby="studio-title">
+        <div class="wrap">
+          <h2 id="studio-title">“Make the captions yellow<span>.</span>”</h2>
+          <p>Tell Reel Editor what to change. Compare versions and keep the cut you like.</p>
+          <figure class="screen" id="compare" data-version="1">
+            <img src="./assets/desktop.webp" alt="Version one in the desktop editor has 31 words, white subtitles and a 14.40 second timeline." width="1280" height="820" loading="lazy">
+            <img class="edited" src="./assets/edited.webp" alt="Version two keeps 23 words and has yellow subtitles. The sentence about the rain is gone. The edit is now 11.83 seconds long." aria-hidden="true" width="1280" height="820" loading="lazy">
+            <figcaption class="edit-note"><img width="34" height="34" src="./assets/mark.svg" alt=""><span><span id="example-note">Cut “The rain had soaked through both our jackets” and make the captions yellow.</span><i></i></span></figcaption>
+          </figure>
+          <div class="versions" role="group" aria-label="Compare desktop edits">
+            <button type="button" data-version="1" aria-pressed="true" aria-controls="compare">Original <span>14.40s</span></button>
+            <button type="button" data-version="2" aria-pressed="false" aria-controls="compare">Edited <span>11.83s</span></button>
+          </div>
+          <div class="how-list">
+            <div><span>01</span><h3>Bring your takes</h3><p>Drop one or more videos into the desktop app. Download the speech model once to transcribe on your computer.</p></div>
+            <div><span>02</span><h3>Direct the edit</h3><p>Use local commands or connect ChatGPT through Codex for more flexible notes. Save style preferences for your next video.</p></div>
+            <div><span>03</span><h3>Take it with you</h3><p>Export an MP4 with a cover, post text and subtitle files. Scan a temporary QR code to move it to your phone on the same network.</p></div>
+          </div>
+        </div>
+      </section>
+      <section class="faq wrap" id="faq" aria-labelledby="faq-title">
+        <div><h2 id="faq-title">Questions<span>?</span></h2></div>
+        <div class="answers">
+          <details>
+            <summary>Which computers can run Reel Editor?<svg><use href="#plus"/></svg></summary>
+            <p>Choose Windows x64, macOS 15 or later on Apple silicon, or Linux x64 with a recent desktop environment. Each download comes with its own video and audio tools. <a href="https://github.com/dev1niscool/Reel-Editor/blob/main/packaging/README.md">See installation details</a>.</p>
+          </details>
+          <details>
+            <summary>Is it really free?<svg><use href="#plus"/></svg></summary>
+            <p>Yes. The app is free to use, with no sign-up or watermarks. Connecting ChatGPT is optional and uses your existing Codex access, subject to your plan’s limits. Reel Editor has no credit system.</p>
+          </details>
+          <details>
+            <summary>Does my footage leave my device?<svg><use href="#plus"/></svg></summary>
+            <p>Reel Editor processes video and audio on your computer. It can work offline after setup. You choose when to download a model, check for updates, search online, connect ChatGPT or start a local phone transfer. A synced project folder may be uploaded by your own backup service.</p>
+            <p>If you connect ChatGPT, OpenAI receives text such as transcripts, edit notes, draft posts, style rules and file metadata. <a href="https://github.com/dev1niscool/Reel-Editor/blob/main/docs/privacy.md">Read the privacy guide</a>.</p>
+          </details>
+          <details>
+            <summary>What does the first download include?<svg><use href="#plus"/></svg></summary>
+            <p>Each installer includes FFmpeg, Python, the music tools, three original tracks and a sample project. For your own recordings, choose a speech model in the app. The smallest English model is about 78 MB. Choose a multilingual model for other languages.</p>
+            <p>Reel Editor shows the source and folder before downloading a model or the optional Codex tool. Windows can also prompt for a Microsoft runtime if it’s missing. <a href="https://github.com/dev1niscool/Reel-Editor/blob/main/docs/privacy.md">Review downloads and storage</a>.</p>
+          </details>
+          <details>
+            <summary>Where does the music come from?<svg><use href="#plus"/></svg></summary>
+            <p>Use the three included original scores or add your own files. In the desktop app you can also search YouTube with yt-dlp. It favors official audio and artist Topic releases. Availability varies. Import only music you can download and use.</p>
+          </details>
+          <details>
+            <summary>Do I need an API key?<svg><use href="#plus"/></svg></summary>
+            <p>No. Local transcription, cuts, captions, music and common editing notes work without a key. For optional ChatGPT assistance, install the verified OpenAI Codex CLI from Settings and sign in through your browser.</p>
+          </details>
+        </div>
+      </section>
+      <section class="download" id="download" aria-labelledby="download-title">
+        <div class="wrap">
+          <h2 id="download-title">Make your next reel<span>.</span></h2>
+          <p>Free, open source and yours to keep.</p>
+          <div id="installers" class="platforms">
+            <a class="btn light" href="https://github.com/dev1niscool/Reel-Editor/releases/download/v0.2.0/Reel-Editor-Setup-0.2.0-x64.exe" aria-label="Download Reel Editor for Windows x64"><svg><use href="#down"/></svg><span>Windows<small>x64 · EXE</small></span></a>
+            <a class="btn light" href="https://github.com/dev1niscool/Reel-Editor/releases/download/v0.2.0/Reel-Editor-0.2.0-arm64.dmg" aria-label="Download Reel Editor for macOS 15 or later on Apple silicon"><svg><use href="#down"/></svg><span>macOS 15+<small>Apple silicon · DMG</small></span></a>
+            <a class="btn light" href="https://github.com/dev1niscool/Reel-Editor/releases/download/v0.2.0/Reel-Editor-0.2.0-linux-x64.tar.gz" aria-label="Download Reel Editor for Linux x64"><svg><use href="#down"/></svg><span>Linux<small>x64 · TAR.GZ</small></span></a>
+          </div>
+          <p class="release-info"><a href="https://github.com/dev1niscool/Reel-Editor/releases/tag/v0.2.0">Version 0.2.0</a> · <a href="https://github.com/dev1niscool/Reel-Editor/releases/download/v0.2.0/SHA256SUMS.txt">SHA-256 checksums</a> · <a href="https://github.com/dev1niscool/Reel-Editor/blob/main/packaging/README.md">Install guide</a></p>
+          <p class="release-info notice">The Windows installer is unsigned. The Mac app hasn’t been notarized by Apple. Your system may display a warning or block installation.</p>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <a class="brand" href="#top"><img width="30" height="30" src="./assets/mark.svg" alt="">Reel Editor</a>
+      <nav aria-label="Resources">
+        <a href="https://github.com/dev1niscool/Reel-Editor">GitHub</a>
+        <a href="https://github.com/dev1niscool/Reel-Editor/blob/main/docs/privacy.md">Privacy</a>
+        <a href="https://github.com/dev1niscool/Reel-Editor/blob/main/site/assets/CREDITS.md">Credits</a>
+        <a href="#top">Back to top <svg class="up"><use href="#arrow"/></svg></a>
+      </nav>
+    </footer>
+  </div>
+  <p id="transcript" class="sr-only">We almost turned back. The rain had soaked through both our jackets. Then the light slipped under the clouds. And for about ten seconds, we had the whole coast to ourselves.</p>
+  <dialog id="cinema" aria-label="Watch Chasing daylight">
+    <div class="theater"><button class="round close" aria-label="Close demo"><svg><use href="#exit"/></svg></button>
+      <video id="tour" aria-label="Desktop editor walkthrough" playsinline preload="none" controls poster="./assets/tour.webp" src="./assets/tour.mp4">
+        <track src="./assets/tour.vtt" srclang="en" label="English" kind="captions">
+        <track src="./assets/tour-descriptions.vtt" srclang="en" label="Visual descriptions" kind="descriptions">
+      </video>
+    </div>
+  </dialog>
+</body>
+</html>

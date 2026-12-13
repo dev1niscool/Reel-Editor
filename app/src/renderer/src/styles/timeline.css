@@ -1,0 +1,71 @@
+/* Ruler, sampled frames and actual speech intervals on the rendered clock. */
+.timeline {
+  --film: 44px;
+  --speech: 26px;
+  --tick: 23px;
+  width: 100%; min-width: 0; border-top: 1px solid var(--line);
+  background: #17181b; padding: 0 18px 10px;
+}
+.transport { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 54px; }
+.transport-side, .transport-center { display: flex; align-items: center; gap: 7px; }
+.transport-center { gap: 13px; }
+.transport-side.align-end { justify-content: flex-end; gap: 4px; }
+.timecode { font: 12px var(--mono); color: var(--ink-3); margin-right: 6px; }
+.timecode b { color: var(--ink); font-weight: 500; }
+.transport-play {
+  width: 33px; height: 33px; border-radius: 50%; background: var(--ink); color: var(--stage);
+  display: grid; place-items: center;
+}
+.transport-play .icon { fill: currentColor; }
+.transport-play[aria-label=Play] svg { margin-left: 2px; }
+.transport-play:not(:disabled):hover { background: var(--accent); }
+.loop-label { display: flex; align-items: center; gap: 5px; padding-right: 5px; font-size: 12px; color: var(--ink-2); }
+.mark-btn, .speed {
+  background: var(--soft); border: 1px solid var(--line-2); color: var(--ink-2); border-radius: 5px;
+  height: 26px; min-width: 26px; font: 12px var(--mono);
+}
+.speed { width: 64px; padding-inline: 5px; }
+.mark-btn:not(:disabled):hover, .speed:hover { border-color: var(--ink-4); }
+.mark-btn[aria-pressed='true'] { color: var(--accent); border-color: var(--accent); background: var(--tint); }
+.separator { height: 17px; border-left: 1px solid var(--line-2); margin-inline: 8px; }
+.zoom { font: 12px var(--mono); color: var(--ink-2); }
+.track-viewport { overflow-x: auto; overscroll-behavior: contain; }
+.track-surface { position: relative; padding: 3px 6px 4px; }
+.track-ruler {
+  height: var(--tick); display: flex; justify-content: space-between;
+  background: repeating-linear-gradient(to right,#ffffff42 0 1px, transparent 1px 1.5625%) left bottom / 100% 4px no-repeat;
+  font: 10px var(--mono); color: var(--ink-3);
+}
+.track-ruler span { flex: none; }
+.timeline .tracks { display: flex; flex-direction: column; height: calc(var(--film) + var(--speech) + 4px); gap: 4px; }
+.filmstrip { width: 100%; min-height: var(--film); height: var(--film); flex: 1; background: var(--soft) left 36% / 76px auto repeat-x; border-radius: 5px; }
+.speech-track { min-height: var(--speech); overflow: hidden; border-radius: 4px; background: #231d1b; position: relative; }
+.speech-track span {
+  position: absolute; display: block; height: 100%; background: #743628; color: #ffdbd0; border-right: 2px solid #1c1919;
+  min-width: 2px; border-radius: 4px; overflow: hidden; container-type: inline-size;
+}
+.speech-track i {
+  display: block; margin: 0 4px; text-align: center; line-height: var(--speech); font-size: clamp(10.5px, 7cqw, 12px); letter-spacing: -.01em; font-style: normal;
+  font-weight: 570; text-overflow: ellipsis; white-space: nowrap; overflow: hidden;
+}
+@container (max-width: 36px) { .speech-track i { display: none; } }
+.track-overlays { position: absolute; inset: 0 6px; pointer-events: none; }
+.timeline-seek {
+  width: calc(100% - 12px); height: 100%; position: absolute; inset: 0 6px; border: 0; appearance: none;
+  background: transparent; touch-action: none; cursor: ew-resize !important;
+}
+.timeline-seek:focus-visible { outline-offset: -2px; }
+.timeline-seek::-webkit-slider-thumb { appearance: none; width: 1px; height: 1px; opacity: 0; }
+.track-needle {
+  position: absolute; width: 2px; transform: translateX(-1px); top: 12px; bottom: 0;
+  background: var(--primary); box-shadow: 0 1px 4px #11030070;
+}
+.track-needle::before {
+  content: ''; display: block; position: absolute; top: -4px; width: 12px; height: 14px; left: -5px;
+  background: inherit; clip-path: polygon(0 0,100% 0,100% 60%,50% 100%,0 60%); border-radius: 2px;
+}
+.loop-zone { position: absolute; inset-block: var(--tick) 2px; background: #ff97631e; border: 2px solid #ffc27b; border-radius: 4px; }
+@media (max-height: 750px) {
+  .timeline { --film: 33px; --speech: 21px; --tick: 19px; padding-bottom: 6px; }
+  .transport { height: 46px; }
+}

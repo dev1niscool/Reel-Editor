@@ -1,0 +1,106 @@
+import { test, expect, type Page } from '@playwright/test'
+import { promises as fs, mkdtempSync } from 'node:fs'
+import { join } from 'node:path'
+import { BASE, launch, passFirstRun, shot } from './helpers'
+
+function profile() {
+  const dir = mkdtempSync(join(BASE, 'project-'))
+  return { REELEDITOR_ROOT: join(dir, 'Zoë Müller', 'Reel Editor'), REELEDITOR_USER_DATA: join(dir, 'user data'),
+    REELEDITOR_MODELS_DIR:join(dir, 'models'), REELEDITOR_PHONE_HOST:'127.0.0.1' }
+}
+
+async function openDemo(page: Page) {
+  await passFirstRun(page)
+  await page.getByTestId('open-demo').first().click()
+  await expect(page.getByTestId('title')).toHaveText('Chasing daylight')
+  await expect(page.getByTestId('timeline-play')).toBeEnabled()
+  await expect(page.getByTestId('export')).toBeEnabled()
+}
+
+test('the offline first run opens an editable sample, exports five files, and reopens the project', async () => {
+  const env = profile()
+  const {app,page} = await launch(env)
+  const external: string[] = []
+  const errors: string[] = []
+  page.on('request', req => { if (/^(?:https?|wss?):/.test(req.url())) external.push(req.url()) })
+  page.on('pageerror', err => errors.push(err.message))
+  try {
+    await expect(page.getByTestId('get-started')).toBeVisible()
+    await shot(page,'welcome')
+    await openDemo(page)
+    const id = (s:string) => page.getByTestId(s)
+    await expect(id('sidebar-connect')).toHaveText('Local mode')
+    expect(await page.evaluate(() => window.reel.ai.active())).toMatchObject({ id:'none' })
+    expect(await page.evaluate(() => window.reel.model.status())).toMatchObject({installed:false,downloading:false})
+    expect(await page.evaluate(() => window.reel.update.status())).toMatchObject({enabled:false,checkedAt:null})
+    await id('timeline-play').click()
+    await expect.poll(() => page.locator('video').first().evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.2)
+    await id('timeline-play').click()
+    await id('safe-toggle').click()
+    await expect(id('safe-area')).toBeVisible()
+    await id('safe-toggle').click()
+    await id('ig-toggle').click()
+    await expect(id('ig-overlay')).toBeVisible()
+    await id('ig-toggle').click()
+    await id('spoken-word').filter({hasText:'coast'}).first().click()
+    await expect.poll(() => page.locator('video').first().evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(10)
+    await expect.poll(() => page.locator('video').first().evaluate((v: HTMLVideoElement) => v.seeking)).toBe(false)
+    await expect(page.locator('canvas.filmstrip')).toHaveAttribute('data-ready', 'true',{timeout:60000})
+    await shot(page, 'studio')
+    await id('export').click()
+    await expect(id('export-saved')).toBeVisible()
+    await expect(id('show-srt')).toBeVisible()
+    await expect(id('show-vtt')).toBeVisible()
+    const files = await fs.readdir(join(env.REELEDITOR_ROOT,'Library','Exports'))
+    expect(files).toHaveLength(5)
+    expect(files).toContain('Chasing daylight - Version 1.mp4')
+    await shot(page,'export')
+    await id('send-to-phone').click()
+    await expect(id('phone-consent')).toBeVisible()
+    await expect(id('phone-qr')).toHaveCount(0)
+    await id('phone-start').click()
+    await expect(id('phone-qr')).toBeVisible()
+    const link = await id('phone-qr').getAttribute('data-url')
+    expect(link).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/[A-Za-z0-9_-]{43}\/$/)
+    expect((await fetch(new URL(link!).origin + '/')).status).toBe(404)
+    const movie = await fetch(link+'video.mp4',{headers:{Range:'bytes=0-1023'}})
+    expect(movie.status).toBe(206)
+    expect((await movie.arrayBuffer()).byteLength).toBe(1024)
+    await expect(id('phone-sent')).toBeVisible()
+    await id('phone-done').click()
+    await expect.poll(() => fetch(link!).then(() => false,() => true)).toBe(true)
+    expect(external).toEqual([])
+    expect(errors).toEqual([])
+  } finally { await app.close() }
+  const again = await launch(env)
+  try {
+    await expect(again.page.getByTestId('project-card')).toHaveCount(1)
+    await again.page.getByTestId('project-card').click()
+    await expect(again.page.getByTestId('timeline')).toBeVisible()
+  } finally { await again.app.close() }
+})
+
+test('component disclosure, blocked silent activation, no install on check, and no shell access', async () => {
+  const env = profile()
+  const {app,page} = await launch(env)
+  try {
+    await passFirstRun(page)
+    await page.getByTestId('nav-settings').click()
+    await expect(page.getByTestId('check-updates')).not.toBeChecked()
+    await expect(page.getByTestId('check-codex')).toBeVisible()
+    const details = await page.evaluate(() => window.reel.app.components())
+    expect(details.map(x => x.name)).toEqual(expect.arrayContaining(['Electron','Python','FFmpeg','FFprobe']))
+    expect(details.every(x => x.destination && x.source.startsWith('https://'))).toBe(true)
+    await page.getByTestId('check-codex').click()
+    await expect(page.getByTestId('install-codex')).toBeVisible()
+    const info = await page.evaluate(() => window.reel.ai.installInfo())
+    expect(info?.installed).toBe(false)
+    expect(info?.destination.startsWith(env.REELEDITOR_USER_DATA)).toBe(true)
+    expect(info?.source.startsWith('https://github.com/openai/codex/releases/download/')).toBe(true)
+    expect(await fs.stat(info!.destination).catch(() => null)).toBeNull()
+    expect(await page.evaluate(() => window.reel.ai.setActive('codex-cli' as 'none').then(()=>false,()=>true))).toBe(true)
+    expect(await page.evaluate(() => window.reel.app.setRoot('/tmp').then(()=>false,()=>true))).toBe(true)
+    expect(await page.evaluate(() => 'require' in window || 'process' in window)).toBe(false)
+    await shot(page,'settings')
+  } finally { await app.close() }
+})

@@ -1,0 +1,62 @@
+name: Editor checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  editor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      ORT_DISABLE_TELEMETRY: '1'
+      CHROMIUM_PATH: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install native media tools and virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg xvfb xauth libgtk-3-0t64 libasound2t64 libnss3 libgbm1
+      - name: Test a fresh developer installation
+        run: |
+          npm run test:setup
+          node tools/setup.mjs --with-music
+          node tools/setup.mjs --check --with-music
+      - name: Check desktop and AI workspaces
+        run: |
+          npm run typecheck
+          npm run test -w ai -- --maxWorkers=2
+          npm run test -w app -- --maxWorkers=2
+      - name: Check the walkthrough and interactive sample at four sizes
+        run: |
+          npm run test:site
+          npm run test:browser
+      - name: Render and seek every animation template
+        run: node --test templates/animations/test/*.test.mjs
+      - name: Edit and export in a fresh desktop profile
+        # Only this ephemeral VM needs the test-only flag. Production sandbox settings stay intact.
+        env:
+          REELEDITOR_TEST_NO_SANDBOX: '1'
+        run: xvfb-run -a --server-args="-screen 0 1600x1000x24" npm run e2e
+      - name: Test the Python media engine
+        run: engine/.venv/bin/python -m pytest engine/tests -q --disable-warnings

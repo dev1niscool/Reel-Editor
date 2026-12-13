@@ -1,0 +1,114 @@
+# Resolved by make-config.js. desktop.py supplies the paths and pinned Electron.
+appId: dev.reeleditor.app
+productName: Reel Editor
+copyright: "Copyright (c) 2026 Reel Studio contributors and Reel Editor contributors (MIT License)"
+asar: true
+npmRebuild: false
+nodeGypRebuild: false
+buildDependenciesFromSource: false
+electronLanguages: [en-US]
+compression: normal
+publish: null
+
+directories:
+  output: release
+
+extraMetadata:
+  name: reel-editor
+
+files:
+  - out/**
+  - package.json
+  - "!**/*.map"
+  - "!**/node_modules/.cache/**"
+  - "!**/node_modules/@reeleditor/ai/{src,test,tests,fixtures,scripts}/**"
+  - "!**/node_modules/@reeleditor/ai/*.json"
+  - "!**/node_modules/@reeleditor/ai/*.mts"
+  - "node_modules/@reeleditor/ai/package.json"
+
+# These must stay outside app.asar for native programs and Python extension modules.
+extraResources:
+  - from: ${env.RS_RUNTIME_DIR}/python
+    to: python
+  - from: ${env.RS_RUNTIME_DIR}/ffmpeg
+    to: ffmpeg
+  - from: ${env.RS_RUNTIME_DIR}/deno
+    to: deno
+  - from: ${env.RS_REPO_ROOT}/packaging/media-tools.json
+    to: licenses/media-tools.json
+  - from: ${env.RS_RUNTIME_DIR}/runtime-manifest.json
+    to: licenses/runtime-manifest.json
+  - from: ${env.RS_ENGINE_DIR}
+    to: engine
+    filter:
+      - "reelengine/**/*"
+      - "!**/__pycache__/**"
+      - "!**/*.pyc"
+  - from: ${env.RS_REPO_ROOT}/packaging/fonts
+    to: fonts
+  - from: ${env.RS_TEMPLATES_DIR}
+    to: templates
+    filter:
+      - "**/*"
+      - "!**/node_modules/**"
+      - "!**/test/**"
+      - "!**/tests/**"
+      - "!**/tools/**"
+      - "!**/package-lock.json"
+      - "!**/.DS_Store"
+  - from: ${env.RS_APP_DIR}/resources/demo-edit
+    to: demo-edit
+    filter:
+      - "**/*"
+      - "!**/.DS_Store"
+  - from: ${env.RS_REPO_ROOT}/site/assets
+    to: sample
+    filter:
+      - CREDITS.md
+      - demo.mp4
+      - demo.srt
+      - demo-words.json
+      - "music/*.mp3"
+  - from: ${env.RS_REPO_ROOT}/site/assets/OFL-DM-Sans.txt
+    to: fonts/OFL-DM-Sans.txt
+  - from: ${env.RS_REPO_ROOT}
+    to: licenses
+    filter:
+      - LICENSE
+      - THIRD_PARTY.md
+  - from: ${env.RS_REPO_ROOT}/packaging/licenses
+    to: licenses/texts
+
+mac:
+  category: public.app-category.video
+  icon: ${env.RS_REPO_ROOT}/packaging/icons/icon.icns
+  minimumSystemVersion: "15.0"
+  # sign-mac.sh seals native binaries and creates the DMG after packaging.
+  identity: null
+
+win:
+  icon: ${env.RS_REPO_ROOT}/packaging/icons/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+
+nsis:
+  oneClick: true
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: false
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+  differentialPackage: false
+  artifactName: Reel-Editor-Setup-${version}-${arch}.${ext}
+
+linux:
+  executableName: reel-editor
+  category: AudioVideo
+  icon: ${env.RS_REPO_ROOT}/packaging/icons/icon.png
+  target:
+    - target: tar.gz
+      arch: [x64]
+  artifactName: Reel-Editor-${version}-linux-${arch}.${ext}

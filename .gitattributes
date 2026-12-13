@@ -10,3 +10,8 @@
 *.webp binary
 *.woff2 binary
 *.onnx binary
+
+# Preserve whitespace in pinned third-party sources and license texts verbatim.
+app/src/shared/vendor/qrcodegen.ts whitespace=-blank-at-eol
+engine/reelengine/fonts/LICENSE-Roboto-Apache-2.0.txt whitespace=-blank-at-eol
+packaging/fonts/*-OFL.txt whitespace=-blank-at-eol

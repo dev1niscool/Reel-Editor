@@ -1,0 +1,53 @@
+# Privacy in the desktop app
+
+**You can edit without an account.** The bundled demo and music work offline. To transcribe your own footage, download the model you want under **Settings → Speech model**. After setup, local editing, transcription, captions, previews and exports run on your computer. Reel Editor sends no usage analytics or crash reports to its developers.
+
+To keep a project offline, disconnect ChatGPT before editing, leave automatic update checks off and use local files outside cloud-synced folders. This guide covers the packaged desktop app. The public website is hosted on GitHub Pages. Its fonts, scripting, images, music and interactive examples come from that same site. The sample only uses bundled footage. There is no upload form or analytics script. GitHub handles web requests under [its privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+
+## When the app goes online
+
+Online services can see your public IP address, request time, software information and what you request. Their own privacy policies apply.
+
+| What you do | Who receives the request | What goes out |
+| --- | --- | --- |
+| Download, resume or re-download a speech model | [Hugging Face](https://huggingface.co/) and its file servers | The selected model name, version, filenames and any download position. Hugging Face receives no recordings or transcripts. |
+| Approve a missing Windows component when prompted during a model download or first edit | [Microsoft](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) | A request for the Visual C++ installer. Reel Editor verifies the file and opens Microsoft Setup for your approval. |
+| Choose **Check now** or enable **Check automatically** under **Settings → Software & sources** | [GitHub](https://github.com/dev1niscool/Reel-Editor/releases) | A request for the latest public release. The app compares versions locally. Automatic checks are **off by default**. Enabling them can trigger a check immediately, then about once a day while the app runs. Updates require manual installation. |
+| Choose **Install Codex** and confirm the download | [GitHub and its download servers](https://github.com/openai/codex/releases) | A request for a specific Codex version for your operating system and processor. Reel Editor verifies the download and installs its own copy. |
+| Connect ChatGPT, sign in or out, or use connected editing | [OpenAI](https://openai.com/policies/privacy-policy/) | Codex handles sign-in using your browser. Connected edits can also send project text and metadata. |
+| Submit an image search or import a result | [Wikimedia Commons](https://commons.wikimedia.org/) and Wikimedia image servers | Your search words with image and CC0 filters, followed by requests for preview thumbnails. Import requests a larger copy of the selected image. |
+| Submit a music search, look up a public video link or import a track | [YouTube and Google](https://policies.google.com/privacy) via the bundled [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Search words or a video ID, player requests and possibly a YouTube visitor ID. Search may also try your words with “official audio” added. Import requests audio from Google’s media servers. The bundled Deno helper may run locally. The app does not use your browser’s YouTube cookies. |
+
+## What connecting ChatGPT means
+
+**Connecting is optional. It stays enabled across launches.** After you approve it, starting or resuming an edit, sending an editing note or asking for a script can send requests without another prompt.
+
+Text can include spoken words from the transcript, titles, ideas, notes, scripts, draft posts, style preferences, edit decisions, settings, filenames, attachment details and render measurements. Codex also sends account, session and installation information. The editor excludes video, audio, images and thumbnails from these requests. It disables Codex analytics and feedback for its copy.
+
+In **Settings → ChatGPT via Codex**, **Disconnect** returns to local editing and keeps the sign-in. **Sign out** also asks Codex to end this app’s separate session. Neither action recalls requests already sent. OpenAI’s terms and your account settings govern how OpenAI handles them.
+
+## Sharing a finished video
+
+**Send to my phone → Start local link** serves the exported video, its filename and your post caption directly from your computer. **The link uses unencrypted HTTP.** Use trusted Wi-Fi and check the selected network. Anyone who can reach the computer and has the link or QR code can access the share. Close the panel to stop sharing. It also expires after 15 minutes. Copies already saved remain.
+
+Rendering animations can also use a temporary local address (`127.0.0.1`). Only this computer can reach it.
+
+Source pages, Instagram and cloud drives open in your usual browser and may use its cookies. The email option opens a draft containing the filename. You attach and send the video yourself. System sharing, security checks, clipboard sync and backups follow your device settings.
+
+## Where your files stay
+
+**Settings → Where your videos are kept** shows the active folder. It defaults to `Documents/Reel Editor`. Changing folders leaves existing files in place.
+
+- `Projects/<project>/` holds copied footage in `media/`, notes and edits in `app.json` and `project.json`, transcripts and attachments in `work/`, and previous renders and captions in `versions/`.
+- `Library/` holds raw takes, B-roll, music, images and separate copies in `Exports/`. Online imports include a nearby `.<filename>.credits.json` file with source details.
+- `My style.json` holds saved editing preferences.
+
+App data normally lives in `%APPDATA%\Reel Editor` on Windows, `~/Library/Application Support/Reel Editor` on macOS or `~/.config/Reel Editor` on Linux (`$XDG_CONFIG_HOME/Reel Editor` if configured). It includes `settings.json`, `updates.json`, local timing history, caches, `models/`, and, if used, `tools/codex/`, `ai/ai-settings.json` and the private sign-in folder `ai/codex/`. Keep this folder private. **Settings → Software & sources → Installed components** lists software sources and locations.
+
+Codex and music imports use temporary folders that the app tries to remove after each task. Interrupted jobs may leave files behind. Paused speech downloads keep partial files for resuming.
+
+Deleting a project sends it to the system trash. Check originals, library copies, exports, old folders and backups separately. Uninstalling can leave documents and app data behind. Sign out before removing app data. Back up anything you want to keep and quit the app before deleting files.
+
+### Check the source
+
+[Storage](../app/src/main/paths.ts) · [Local animation rendering](../templates/animations/render.mjs) · [Speech downloads](../engine/reelengine/transcribe.py) · [Windows setup](../app/src/main/windows-runtime.ts) · [Updates](../app/src/main/update-check.ts) · [Codex installation](../app/src/main/managed-codex.ts) · [Connected editing](../ai/README.md) · [Image search](../app/src/main/stock.ts) · [Music search](../engine/reelengine/youtube_music.py) · [Phone sharing](../app/src/main/phone-share.ts)

@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "reelengine"
+version = "0.2.0"
+description = "Deterministic media engine for Reel Editor: transcribe, cut, caption, render."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY.md"]
+requires-python = ">=3.11,<3.12"
+dependencies = [
+  "numpy>=1.26",
+  "pillow>=10",
+  "faster-whisper>=1.2.1",
+  "av>=18.1.1",  # Older PyAV releases have a double-free bug in audio decoding.
+  "onnxruntime>=1.31.0",
+  "opencv-python-headless>=5.1.0.95",
+  "jsonschema>=4.21",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+# HEIC/HEIF stills (iPhone photos). pi-heif is the decode-only fork of pillow-heif: its wheels hold
+# only libheif + libde265 (LGPL-3.0), no GPL x265. The packaged app installs it via
+# packaging/requirements-extra.txt (see THIRD_PARTY.md).
+heic = ["pi-heif>=1.4"]
+
+[project.scripts]
+reelengine = "reelengine.cli:main"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+include = ["reelengine*"]
+
+[tool.setuptools.package-data]
+reelengine = ["schema/*.json", "fonts/*", "models/*", "templates/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

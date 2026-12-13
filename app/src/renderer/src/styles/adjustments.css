@@ -1,0 +1,88 @@
+/* This is part of the workbench. Keeping it in the grid leaves the portrait and timeline accessible. */
+.drawer {
+  min-height: 0; min-width: 0; display: grid; grid-template-rows: auto auto minmax(0,1fr) auto;
+  border-left: 1px solid var(--line); background: var(--bg);
+}
+.drawer-head, .drawer-foot { display: flex; align-items: center; gap: 5px; padding: 12px 19px; }
+.drawer-head h2 { font-size: 18px; }
+.drawer-foot { border-top: 1px solid var(--line); background: var(--panel); }
+.drawer-foot .btn { min-height: 37px; }
+.drawer .tabs {
+  display: flex; align-items: stretch; justify-content: space-between; gap: 5px;
+  border-bottom: 1px solid var(--line); padding: 0 18px;
+}
+.tab { font-size: 13px; font-weight: 590; color: var(--ink-3); padding: 8px 7px 10px; border-bottom: 2px solid transparent; }
+.tab:hover { color: var(--ink); }
+.tab.active { color: var(--ink); border-color: var(--primary); }
+.tab:focus-visible { outline-offset: -3px; }
+.drawer-body { min-height: 0; overflow-y: auto; padding: 19px 21px 25px; overscroll-behavior: contain; }
+.drawer-body > .stack { gap: 15px; }
+.drawer-body .stack > h3 { font-size: 14px; }
+.drawer-body .list:empty { display: none; }
+.choice-row { display: grid; grid-template-columns: minmax(105px, 26%) 1fr; align-items: center; gap: 12px; font-weight: 570; }
+.choice-row > h3 { font-size: 14px; }
+.choice-row .filter { width: 100%; }
+.choice-row output { font: 12px var(--mono); min-width: 28px; color: var(--ink-2); }
+.slider { width: 100%; height: 24px; }
+.cut-controls { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 13px; }
+.cut-controls .filter { font-size: 12px; min-height: 32px; }
+.cut-panel > .muted { font-size: 13.5px; line-height: 1.55; }
+.cut-search { position: sticky; top: -19px; z-index: 1; background: var(--bg); padding-block: 8px; margin-block: -8px; }
+.cut-search .search-box { width: min(56%, 275px); }
+.take { padding: 10px 14px 15px; background: var(--panel); border: 1px solid var(--line); border-radius: 11px; }
+.take + .take { margin-top: 10px; }
+.take-label { display: flex; align-items: center; gap: 10px; margin-bottom: 5px; color: var(--ink-2); font-weight: 570; font-size: 13px; }
+.take-label .btn.small { font-size: 12px; }
+.source-time { font: 11.5px var(--mono); color: var(--ink-3); }
+.word { line-height: 1.6; font-size: 16px; border-radius: 5px; padding: 1px 3px; color: var(--ink); }
+.word.cut { color: var(--ink-3); text-decoration: line-through; text-decoration-color: #ff866eaa; }
+.word:hover, .word.match { color: var(--accent); background: var(--tint); }
+.word.cut:hover { color: var(--green); text-decoration: none; background: var(--green-soft); }
+.swatches { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.swatch {
+  display: flex; flex-direction: column-reverse; align-items: stretch; background: var(--panel); border-radius: 9px;
+  overflow: hidden; border: 1px solid var(--line-2);
+}
+.swatch:hover { border-color: var(--ink-4); }
+.swatch.on { color: var(--accent); border-color: var(--accent); }
+.swatch-frame {
+  position: relative; height: 62px; background: linear-gradient(#0001,#0004), url('../assets/portrait.webp') center 44% / cover;
+  overflow: hidden;
+}
+.swatch-label { font-size: 12.5px; font-weight: 580; padding-block: 6px; }
+.sub-sample {
+  font-family: 'Reel Subtitles', sans-serif; font-weight: 600; letter-spacing: -.01em; line-height: 1.1;
+  width: max-content; max-width: 90%; overflow-wrap: anywhere; text-align: center; position: absolute;
+  transform: translate(-50%, -50%); left: 50%; pointer-events: none; transition: top .24s var(--ease);
+}
+.swatch-frame .sub-sample { max-width: 96%; }
+.cover-choices { display: grid; grid-template-columns: minmax(120px, 34%) minmax(0,1fr); align-items: start; gap: 22px; }
+.cover-choices .stack { gap: 10px; }
+.cover-frame { position: relative; overflow: hidden; width: 100%; aspect-ratio: 9 / 16; background: var(--stage); border-radius: 10px; }
+.cover-frame video, .cover-frame img { width: 100%; height: 100%; object-fit: cover; }
+.cover-frame video.mirrored { transform: scaleX(-1); }
+.cover-frame span { position: absolute; bottom: 18%; left: 5%; width: 90%; text-align: center; color: #fff; text-shadow: 0 1px 6px black; font-weight: 720; font-size: 17px; overflow-wrap: anywhere; }
+.music-panel .track-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-height: 124px; overflow-y: auto; }
+.music-panel .radio { min-width: 0; padding: 8px 10px; gap: 8px; font-size: 13px; }
+.music-panel .radio .ellipsis { flex-shrink: 1; min-width: 0; }
+.track-list .radio .icon { color: var(--ink-3); }
+.track-list .radio.on .icon { color: var(--accent); }
+.visual-assets { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 9px; }
+.visual-assets button { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border-radius: 8px; border: 1px solid var(--line-2); }
+.visual-assets button:hover { border-color: var(--accent); }
+.visual-assets img, .visual-assets video { width: 100%; height: 65px; object-fit: cover; }
+.visual-assets button span { width: 100%; padding: 4px; font-size: 12px; }
+.broll-thumb { flex: none; width: 46px; height: 46px; object-fit: cover; background: var(--soft); border-radius: 7px; display: grid; place-items: center; }
+.pick-words { background: var(--panel); padding: 12px; border-radius: 10px; max-height: 210px; overflow-y: auto; }
+@media (max-height: 750px) {
+  .drawer-head, .drawer-foot { padding-block: 8px; }
+  .drawer-body { padding-top: 15px; }
+  .cut-search { top: -15px; }
+}
+
+.fine-tune.components > div { padding: 15px; margin-top: 8px; background: var(--panel); }
+.fine-tune .choice-row { font-size: 13px; }
+.caption-color { display: flex; gap: 8px; align-items: center; cursor: pointer; font-size: 13px; font-weight: 550; }
+.caption-color input { border: 1px solid var(--line-2); width: 35px; height: 26px; border-radius: 5px; padding: 2px; cursor: pointer; }
+.caption-color input::-webkit-color-swatch-wrapper { padding: 0; }
+.caption-color input::-webkit-color-swatch { border: 0; border-radius: 3px; }

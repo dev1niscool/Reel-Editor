@@ -1,0 +1,36 @@
+{
+  "name": "reel-editor",
+  "private": true,
+  "version": "0.2.0",
+  "license": "MIT",
+  "workspaces": [
+    "app",
+    "ai"
+  ],
+  "scripts": {
+    "setup": "node tools/setup.mjs",
+    "predev": "npm run build -w ai",
+    "pretypecheck": "npm run build -w ai",
+    "pretest": "npm run build -w ai",
+    "dev": "npm run dev -w app",
+    "build": "npm run build -w ai && npm run build -w app",
+    "start": "npm run start -w app",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "e2e": "npm run build -w ai && npm run e2e -w app",
+    "test:setup": "node --test tools/setup.test.mjs",
+    "test:site": "node --test \"site-tests/*.test.mjs\"",
+    "test:browser": "node site-tests/landing-browser.mjs"
+  },
+  "devDependencies": {
+    "electron-builder": "26.18.0"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "overrides": {
+    "@electron/asar": "4.3.4",
+    "minimatch@>=7 <11.0.8": "11.0.13",
+    "tar": "8.1.8"
+  }
+}
