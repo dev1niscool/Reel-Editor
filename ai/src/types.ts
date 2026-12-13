@@ -27,9 +27,11 @@ export interface EngineHost {
   runEngine(command: string, args: string[], onProgress?: (p: EngineProgress) => void, signal?: AbortSignal): Promise<any>;
   renderAnimation(template: string, params: Record<string, unknown>, outPath: string): Promise<string>;
   reelEditorRoot(): string;
+  /** Desktop-owned media search. Only the approved first edit may invoke this. No provider can supply URLs. */
+  findStock?(topic: string, kind: 'image' | 'video', signal: AbortSignal, used: Set<string>): Promise<string | null>;
 }
 
-export type ProviderId = 'codex-cli' | 'replay' | 'none';
+export type ProviderId = 'codex-cli' | 'claude-api' | 'replay' | 'none';
 export interface ProviderStatus {
   id: ProviderId; connected: boolean; label: string; detail?: string; error?: UserFacingError;
 }

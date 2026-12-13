@@ -13,7 +13,8 @@
       "required": ["style", "score"],
       "properties": {
         "style": { "enum": ["natural", "story", "punchy"] },
-        "score": { "type": "boolean", "description": "Match one of the included original pieces locally." }
+        "score": { "type": "boolean", "description": "Match one of the included original pieces locally." },
+        "visuals": { "type": "boolean", "description": "Allow automatic matching of local media and short topic searches on Wikimedia Commons during this connected first edit." }
       }
     },
     "id": { "type": "string", "minLength": 1 },

@@ -51,6 +51,8 @@ export interface ToolContext {
   userNote?: string;
   /** The initial soundtrack is already selected on the device, including an explicit choice of silence. */
   localSoundtrack?: boolean;
+  /** Present only for an authorized first assembly. The tool queues IDs, never URLs or free text. */
+  visualPlan?: Array<WordAnchor & { kind: 'image' | 'video' }>;
   /** Each preview costs time and makes a version folder: cap them per task. */
   maxDraftRenders?: number;
   /** A render already running for this project (the first look). Every engine render waits for it:
@@ -830,6 +832,25 @@ const tools: ToolDef[] = [
       await mutate(ctx, 'music', (p) => { p.music.automation = args.automation; });
       const down = args.automation.some((a: any) => a.gainDb < 0);
       return { content: { ok: true }, summary: args.automation.length ? (down ? 'Turned the music down in places' : 'Lifted the music at the big moment') : 'Evened out the music' };
+    },
+  },
+  {
+    name: 'plan_visuals',
+    description: 'Mark 1 to 4 spoken words naming a concrete subject for each photo or video cutaway. Send all moments in one call. Use kept word IDs only. Matching runs locally after the final cut.',
+    parameters: S.obj({ moments: S.arr(S.obj({
+      from: S.str('first word ID naming the subject'), to: S.str('last subject word ID'),
+      kind: S.enum(['image','video'], 'use video for action, image for objects or detail')
+    }), 'public topics, never personal data', {maxItems: 12}) }),
+    async run(ctx,args) {
+      if (!ctx.visualPlan) throw new ToolInputError('Automatic visuals are off.');
+      const {t} = await load(ctx);
+      const index = wordIndex(t);
+      for (const m of args.moments) {
+        checkAnchor(t,m);
+        if (index.byId.get(m.to)! - index.byId.get(m.from)! >= 4) throw new ToolInputError('Choose one to four topic words.');
+      }
+      ctx.visualPlan = args.moments.map(({from,to,kind}: WordAnchor & {kind:'image'|'video'}) => ({from,to,kind}));
+      return { content: { planned:args.moments.length, note:'Queued for local matching and review before export. Do not claim results yet.' } };
     },
   },
   {

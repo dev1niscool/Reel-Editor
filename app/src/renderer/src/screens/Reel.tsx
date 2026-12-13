@@ -12,7 +12,8 @@ import { Icon, type IconName } from '../components/icons'
 import { PhonePlayer } from '../components/Player'
 import { rawFrame, type CaptionPreview } from '../components/captionPreview'
 import { EXPORT_EVENT } from '../components/Palette'
-import { NOTE_DROP_DONE, useChatGPT, useNotify } from '../App'
+import { NOTE_DROP_DONE, useNotify } from '../App'
+import { useEditingProvider } from '../components/provider'
 import { ShowMeHow, type Tab } from './ShowMeHow'
 import { AttachmentChips, AttachmentThumb, useNoteAttachments } from '../components/NoteAttachments'
 
@@ -59,7 +60,7 @@ export function Reel({ slug, go, fresh }: { slug: string; go: Go; fresh?: boolea
   const [exporting, setExporting] = useState<'busy' | ExportResult | null>(null)
   const [phoneFirst, setPhoneFirst] = useState(false) // export straight into "Send to my phone"
   const [postDraft, setPostDraft] = useState<string | null>(null)
-  const connected = useChatGPT()
+  const service = useEditingProvider()
   const [sending, setSending] = useState(false)
   const [needsRender, setNeedsRender] = useState(false)
   const renderId = useRef<string | null>(null)
@@ -499,7 +500,7 @@ export function Reel({ slug, go, fresh }: { slug: string; go: Go; fresh?: boolea
                 <AttachmentChips chips={att.chips} busy={att.busy} onRemove={(a) => void att.remove(a)} />
                 <div className="composer">
                   <textarea className="composer-input" rows={2} ref={noteBox}
-                    placeholder={connected ? 'Tell your editor what to change…' : 'Try “Tighten pauses” or “Yellow captions”'}
+                    placeholder={service ? 'Tell your editor what to change…' : 'Try “Tighten pauses” or “Yellow captions”'}
                     aria-label="Note for your editor" value={note} onChange={(e) => setNote(e.target.value)} onPaste={att.onPaste}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -512,9 +513,9 @@ export function Reel({ slug, go, fresh }: { slug: string; go: Go; fresh?: boolea
                     <button className="icon-btn attach-btn" onClick={att.choose} disabled={!editable} aria-label="Attach a picture or a clip"
                       title="Attach a picture or a clip" data-testid="note-attach"><Icon name="paperclip" size={18} /></button>
                     <span className="spacer" />
-                    <span className="composer-mode">
-                      <Icon name={connected ? 'sparkles' : 'lock'} size={13} />
-                      {connected ? 'ChatGPT' : 'Local'}
+                    <span className="composer-mode" title={service === 'Claude API' ? 'Anthropic bills API usage separately.' : undefined}>
+                      <Icon name={service ? 'sparkles' : 'lock'} size={13} />
+                      {service === 'Claude API' ? 'Claude API · Paid' : service ?? 'Local'}
                     </span>
                     <button className={`btn small${canSend ? ' primary' : ''}`} onClick={() => void send()} disabled={!canSend}
                       data-testid="send" aria-label="Send" title="Send note (Enter)">

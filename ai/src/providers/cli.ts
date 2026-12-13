@@ -239,21 +239,64 @@ const editConfig = [
 
 const versionError = () => new AIError('codex_version', 'This Codex CLI cannot provide a text-only editing session. Update Codex or continue editing locally.');
 
-/** A model's bundled defaults can add shell, patch and agent tools even with feature
- * switches off. Use only the visible model name. The short-lived catalog must not
- * inherit any of the original tool definitions, instructions or priority service tier. */
-function textModel(result: RunResult, requested?: string) {
+type ModelChoice = { id: string; label: string };
+const validSlug = (s: unknown): s is string => typeof s === 'string' && /^[a-z0-9][a-z0-9_.-]{0,100}$/i.test(s);
+
+function visibleModels(result: RunResult): ModelChoice[] {
   if (result.code !== 0) throw versionError();
   let data;
   try { data = JSON.parse(result.stdout); } catch { throw versionError(); }
   if (!Array.isArray(data?.models)) throw versionError();
-  const model = data.models
-    .filter((m: any) => m?.visibility === 'list' && typeof m.slug === 'string' && /^[a-z0-9][a-z0-9_.-]{0,100}$/i.test(m.slug))
-    .sort((a: any, b: any) => (a.priority ?? Infinity) - (b.priority ?? Infinity))
-    .find((m: any) => !requested || m.slug === requested);
+  const visible: (ModelChoice & { priority: number })[] = [];
+  for (const m of data.models) {
+    if (m?.visibility !== 'list' || !validSlug(m.slug)) continue;
+    const label = typeof m.display_name === 'string' ? m.display_name.trim() : '';
+    visible.push({
+      id: m.slug,
+      label: label && label.length <= 120 && !/[<>\p{Cc}\p{Cf}]/u.test(label) ? label : m.slug,
+      priority: Number.isFinite(m.priority) ? m.priority : Infinity,
+    });
+  }
+  const models = new Map<string, ModelChoice>();
+  for (const { id, label } of visible.sort((a, b) => a.priority - b.priority)) {
+    if (!models.has(id)) models.set(id, { id, label });
+  }
+  return [...models.values()];
+}
+
+// Both the picker and editor read the same local catalog. A fresh home prevents
+// the CLI from loading a session, cached remote models, or personal instructions.
+async function bundledModels(bin: string, env: NodeJS.ProcessEnv, binArgs: string[] = [], signal?: AbortSignal): Promise<ModelChoice[]> {
+  const inspect = await fsp.mkdtemp(path.join(os.tmpdir(), 'reel-editor-models-'));
+  try {
+    return visibleModels(await runProcess(bin, [...binArgs, 'debug', 'models', '--bundled', ...codexPrivacyArgs()], '', {
+      cwd: inspect, signal, stdoutLimit: 16 * 1024 * 1024,
+      env: { ...env, HOME: inspect, USERPROFILE: inspect, CODEX_HOME: inspect, APPDATA: inspect, LOCALAPPDATA: inspect },
+    }));
+  } finally {
+    await fsp.rm(inspect, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
+  }
+}
+
+/** Local choices only. Listing a model does not check whether the account has access. */
+export async function codexModels(bin: string, settingsDir: string): Promise<ModelChoice[]> {
+  if (!bin || !path.isAbsolute(bin)) throw isolationError();
+  try {
+    return await bundledModels(bin, await privateCodexEnv(settingsDir));
+  } catch (e) {
+    if (e instanceof AIError) throw e;
+    throw new AIError('cli_missing', 'Could not read the installed Codex models. Check Settings.');
+  }
+}
+
+/** A model's bundled defaults can add shell, patch and agent tools even with feature
+ * switches off. Use only the visible model name. The short-lived catalog must not
+ * inherit any of the original tool definitions, instructions or priority service tier. */
+function textModel(models: ModelChoice[], requested?: string) {
+  const model = models.find(m => !requested || m.id === requested);
   if (!model) throw versionError();
   return {
-    slug: String(model.slug), display_name: String(model.slug), description: 'Text-only video editing',
+    slug: model.id, display_name: model.id, description: 'Text-only video editing',
     visibility: 'list', priority: 0, supported_in_api: true, support_verbosity: false,
     base_instructions: 'Return JSON for the video editor using only the supplied text. No native tools are available.',
     shell_type: 'disabled', apply_patch_tool_type: null, experimental_supported_tools: [], node_repl_disabled: true,
@@ -279,7 +322,7 @@ export class CodexCliProvider implements ModelProvider {
   private selected?: ReturnType<typeof textModel>;
   get model(): string | undefined { return this.selected?.slug ?? this.o.model; }
   constructor(private readonly o: CliOptions = {}) {
-    if (o.model && !/^[a-z0-9][a-z0-9_.-]{0,100}$/i.test(o.model)) throw new AIError('bad_model', 'Invalid Codex model name.');
+    if (o.model && !validSlug(o.model)) throw new AIError('bad_model', 'Invalid Codex model name.');
   }
 
   args(_ignoredImages: string[], out: string): string[] {
@@ -305,17 +348,10 @@ export class CodexCliProvider implements ModelProvider {
     try {
       // This check is intentionally uncached. The person can switch accounts between two steps.
       if (authMethod(await run(statusArgs(), '', 15_000)) !== 'chatgpt') {
-        throw new AIError('codex_sign_in', 'Sign in with ChatGPT in Codex to use your plan. Reel Editor does not use API keys.');
+        throw new AIError('codex_sign_in', 'Codex uses your ChatGPT plan. Sign in with ChatGPT to continue.');
       }
       if (!this.selected) {
-        const inspect = path.join(dir, 'catalog');
-        await fsp.mkdir(inspect, { mode: 0o700 });
-        const metadata = await runProcess(bin,
-          [...(this.o.binArgs ?? []), 'debug', 'models', '--bundled', ...configArgs(privacyConfig)], '', {
-            cwd: inspect, signal, stdoutLimit: 16 * 1024 * 1024,
-            env: { ...env, HOME: inspect, USERPROFILE: inspect, CODEX_HOME: inspect },
-          });
-        this.selected = textModel(metadata, this.model);
+        this.selected = textModel(await bundledModels(bin, env, this.o.binArgs, signal), this.model);
       }
       await fsp.writeFile(path.join(dir, 'models.json'), JSON.stringify({ models: [this.selected] }), { mode: 0o600, flag: 'wx' });
       const out = path.join(dir, 'answer.txt');

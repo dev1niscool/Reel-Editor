@@ -1,4 +1,4 @@
-// Reel Editor. Local by default, with an explicit opt-in to the user's own ChatGPT session.
+// Reel Editor. Local by default, with separate opt-ins for ChatGPT and the paid Claude API.
 import * as fs from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
@@ -8,6 +8,7 @@ import { StyleStore } from './style';
 import { plainDirectory } from './safety';
 import { writeFileAtomic } from './project';
 import { CodexCliProvider } from './providers/cli';
+import { ClaudeProvider, CLAUDE_MODEL, CLAUDE_MODELS, isClaudeKey, verifyClaudeKey } from './providers/claude';
 import { ReplayProvider } from './providers/replay';
 import { detectCodex, CodexDetectOptions, LocalCodex } from './providers/localCodex';
 import * as editor from './editor';
@@ -20,7 +21,8 @@ export type { ToolContext, ToolDef } from './tools';
 export { runAgent } from './agent';
 export { Prompts } from './prompts';
 export { StyleStore } from './style';
-export { CodexCliProvider, codexPrivacyArgs, privateCodexEnv } from './providers/cli';
+export { ClaudeProvider, CLAUDE_MODEL, CLAUDE_MODELS, isClaudeKey, verifyClaudeKey };
+export { CodexCliProvider, codexModels, codexPrivacyArgs, privateCodexEnv } from './providers/cli';
 export { ReplayProvider, RecordingProvider } from './providers/replay';
 export { detectCodex, CODEX_MESSAGES } from './providers/localCodex';
 export type { LocalCodex, CodexState, CodexDetectOptions } from './providers/localCodex';
@@ -34,6 +36,9 @@ export interface AISettings {
   active: ProviderId;
   /** Consent belongs to this app and its text-only policy. Never infer it from an older provider choice. */
   textOnlyConsent?: 1;
+  /** Paid access is bound to the model confirmed in the native dialog. */
+  claudeApiConsent?: 1;
+  claudeModel?: string;
   replayFixture?: string;
 }
 
@@ -42,7 +47,10 @@ export interface CreateAIOptions {
   settingsDir: string;
   dev?: boolean;
   localCodex?: CodexDetectOptions;
-  /** A previously selected Codex session became unavailable. Update any connection indicator. */
+  claudeKey?: () => Promise<string | null>;
+  claudeRequest?: typeof fetch;
+  model?: (provider: 'codex' | 'claude') => string | undefined;
+  /** A previously selected AI session became unavailable. Update any connection indicator. */
   onLocalFallback?: (status: ProviderStatus) => void;
   cliEnv?: () => NodeJS.ProcessEnv;
   tokenBudget?: number;
@@ -78,7 +86,16 @@ export function createAI(opts: CreateAIOptions) {
   let settingsQueue: Promise<unknown> = Promise.resolve();
   // Only the initial read can restore a prior opt-in. After showing local mode
   // we may revoke a grant from disk, but only an explicit Connect can grant one.
-  let authorized: boolean | undefined;
+  let authorized: 'codex-cli' | 'claude-api' | false | undefined;
+  const claudeModel = () => opts.model?.('claude') ?? CLAUDE_MODEL;
+  function claudeInfo(connected = false): ProviderStatus {
+    return { id: 'claude-api', label: 'Claude (paid API)', connected, detail: claudeModel() };
+  }
+  async function readKey(): Promise<string | null> {
+    if (!CLAUDE_MODELS.some(m => m.id === claudeModel())) return null;
+    const key = await opts.claudeKey?.().catch(() => null);
+    return isClaudeKey(key) ? key : null;
+  }
   async function settings(): Promise<AISettings> {
     if (authorized === false && !opts.dev) return { active: 'none' };
     const session = consent.signal;
@@ -91,9 +108,15 @@ export function createAI(opts: CreateAIOptions) {
       if (e?.code !== 'ENOENT' && authorized !== false) await disconnect(session, true);
     }
     if (session.aborted) return { active: 'none' };
-    if (authorized !== false && s?.active === 'codex-cli' && s.textOnlyConsent === 1) {
-      authorized = true;
-      return { active: 'codex-cli', textOnlyConsent: 1 };
+    if (s?.textOnlyConsent === 1 && (authorized === undefined || authorized === s.active)) {
+      if (s.active === 'codex-cli') {
+        authorized = s.active;
+        return { active: s.active, textOnlyConsent: 1 };
+      }
+      if (s.active === 'claude-api' && opts.claudeKey && s.claudeApiConsent === 1 && s.claudeModel === claudeModel()) {
+        authorized = s.active;
+        return { active: s.active, textOnlyConsent: 1, claudeApiConsent: 1, claudeModel: s.claudeModel };
+      }
     }
     if (authorized) await disconnect(session, true);
     else authorized = false;
@@ -137,7 +160,7 @@ export function createAI(opts: CreateAIOptions) {
 
   async function checkSession(session: AbortSignal): Promise<LocalCodex> {
     const status = await detectCodex({ env: env(), ...opts.localCodex, settingsDir: opts.settingsDir });
-    if (status.state !== 'ready' && authorized) await disconnect(session, true);
+    if (status.state !== 'ready' && authorized === 'codex-cli') await disconnect(session, true);
     return status;
   }
 
@@ -166,26 +189,41 @@ export function createAI(opts: CreateAIOptions) {
       const v = await checkSession(session);
       if (!session.aborted && v.state === 'ready') return codexInfo(v);
     }
+    if (s.active === 'claude-api' && !session.aborted) {
+      const key = await readKey();
+      if (key && !session.aborted) return claudeInfo(true);
+      await disconnect(session, true);
+    }
     if (s.active === 'replay' && replayInfo(s).connected) return replayInfo(s);
     return local();
   }
 
-  async function modelProvider(signal?: AbortSignal, session = consent.signal): Promise<ModelProvider | null> {
+  async function modelProvider(signal?: AbortSignal, session: AbortSignal = consent.signal): Promise<ModelProvider | null> {
     if (signal?.aborted) throw new AIError('cancelled', 'Stopped.');
     if (opts.providerOverride !== undefined) return opts.providerOverride;
-    if (session.aborted) return null;
+    if (session !== consent.signal || session.aborted) return null;
     const s = await settings();
     if (s.active === 'replay' && replayInfo(s).connected) return new ReplayProvider(s.replayFixture!);
-    if (s.active !== 'codex-cli' || session.aborted) return null;
-    const v = await checkSession(session);
-    if (v.state !== 'ready' || !v.bin || session.aborted) return null;
-    const provider = new CodexCliProvider({ bin: v.bin, env: env(), settingsDir: opts.settingsDir, consent: session });
+    if (session.aborted) return null;
+    let provider: ModelProvider;
+    if (s.active === 'claude-api') {
+      const key = await readKey();
+      if (!key || session.aborted) {
+        await disconnect(session, true);
+        return null;
+      }
+      provider = new ClaudeProvider({ apiKey: key, consent: session, request: opts.claudeRequest, model: s.claudeModel });
+    } else if (s.active === 'codex-cli') {
+      const v = await checkSession(session);
+      if (v.state !== 'ready' || !v.bin || session.aborted) return null;
+      provider = new CodexCliProvider({ bin: v.bin, env: env(), settingsDir: opts.settingsDir, consent: session, model: opts.model?.('codex') });
+    } else return null;
     return {
       id: provider.id, supportsImages: false, get model() { return provider.model; },
       async complete(request) {
         try { return await provider.complete(request); }
         catch (error) {
-          // The CLI checks sign-in again at every turn. A lost session or a
+          // A lost session or a
           // failed service request ends the selection, unlike a user cancellation.
           if (!request.signal?.aborted && !(error instanceof AIError && error.code === 'cancelled')) {
             await disconnect(session, true);
@@ -200,22 +238,27 @@ export function createAI(opts: CreateAIOptions) {
     /** Passive by design. Only an explicit check or the selected provider may launch Codex. */
     async providers(): Promise<ProviderStatus[]> {
       const s = await settings();
-      return [local(), codexInfo(), ...(opts.dev ? [replayInfo(s)] : [])];
+      return [local(), codexInfo(), ...(opts.claudeKey ? [claudeInfo()] : []), ...(opts.dev ? [replayInfo(s)] : [])];
     },
     active,
     codexStatus,
     async setActive(id: ProviderId): Promise<void> {
       const session = consent.signal;
-      if (id === 'codex-cli') {
-        const v = await codexStatus();
-        if (v.state !== 'ready' || !v.bin) throw new AIError('not_available', v.reason ?? 'Sign in with ChatGPT in Codex first.');
+      if (id === 'codex-cli' || id === 'claude-api') {
+        if (id === 'codex-cli') {
+          const v = await codexStatus();
+          if (v.state !== 'ready' || !v.bin) throw new AIError('not_available', v.reason ?? 'Sign in with ChatGPT in Codex first.');
+        } else if (!await readKey()) {
+          throw new AIError('not_available', 'Connect an Anthropic API key first.');
+        }
         if (session.aborted) throw new AIError('cancelled', 'Stopped.');
-        await saveSettings({ active: id, textOnlyConsent: 1 });
+        await saveSettings({ active: id, textOnlyConsent: 1,
+          ...(id === 'claude-api' ? { claudeApiConsent: 1, claudeModel: claudeModel() } : {}) });
         if (session.aborted) throw new AIError('cancelled', 'Stopped.');
         // Queued work submitted while local cannot inherit this new grant.
         consent.abort();
         consent = new AbortController();
-        authorized = true;
+        authorized = id;
         return;
       }
       if (id === 'replay' && opts.dev) {
@@ -232,21 +275,32 @@ export function createAI(opts: CreateAIOptions) {
       authorized = false;
     },
     async testConnection(signal?: AbortSignal): Promise<{ provider: ProviderId | 'fake'; model?: string; reply: string }> {
-      const p = await modelProvider(signal);
-      if (!p) throw new AIError('no_ai', 'To test a connection, choose ChatGPT in Settings.');
+      const session = consent.signal;
+      const p = await modelProvider(signal, session);
+      if (!p) throw new AIError('no_ai', 'Choose an AI provider in Settings to test a connection.');
+      if (p.id === 'claude-api') {
+        const key = await readKey();
+        if (!key || session.aborted) throw new AIError('no_ai', 'Reconnect Claude in Settings.');
+        try { await verifyClaudeKey(key, signal ? AbortSignal.any([signal, session]) : session, opts.claudeRequest, p.model); }
+        catch (error) {
+          if (!signal?.aborted) await disconnect(session, true);
+          throw error;
+        }
+        return { provider: p.id, model: p.model, reply: 'OK' };
+      }
       const r = await p.complete({ system: 'Reply with the JSON object {"status":"OK"}.', messages: [{ role: 'user', content: [{ type: 'text', text: 'Check connection.' }] }], tools: [], jsonOnly: true, signal });
       return { provider: p.id, model: p.model, reply: r.text.trim() };
     },
-    async firstEdit(projectDir: string, onEvent: (e: AgentEvent) => void, signal?: AbortSignal): Promise<AgentResult & { notice?: any; aiEdited?: boolean }> {
-      const session = consent.signal;
+    /** Capture before file copying or other asynchronous work. A later connection cannot inherit this job. */
+    captureSession: (): AbortSignal => consent.signal,
+    async firstEdit(projectDir: string, onEvent: (e: AgentEvent) => void, signal?: AbortSignal, session: AbortSignal = consent.signal): Promise<AgentResult & { notice?: any; aiEdited?: boolean }> {
       return exclusive(projectDir, async () => {
         const provider = await modelProvider(signal, session);
-        const result = await editor.firstEdit(deps(), provider, projectDir, onEvent, signal);
+        const result = await editor.firstEdit({ ...deps(), visualSession:session }, provider, projectDir, onEvent, signal);
         return { ...result, aiEdited: !!provider && !result.notice && !session.aborted };
       });
     },
-    async applyNote(projectDir: string, note: string, onEvent: (e: AgentEvent) => void, signal?: AbortSignal, opts?: editor.ApplyNoteOptions): Promise<AgentResult> {
-      const session = consent.signal;
+    async applyNote(projectDir: string, note: string, onEvent: (e: AgentEvent) => void, signal?: AbortSignal, opts?: editor.ApplyNoteOptions, session: AbortSignal = consent.signal): Promise<AgentResult> {
       const localOnly = /^\s*(?:local|offline)\s*:\s*/i.exec(note);
       return exclusive(projectDir, async () => editor.applyNote(deps(), localOnly ? null : await modelProvider(signal, session),
         projectDir, localOnly ? note.slice(localOnly[0].length) : note, onEvent, signal, opts));

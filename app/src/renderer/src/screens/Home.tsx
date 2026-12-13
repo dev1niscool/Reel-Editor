@@ -5,8 +5,8 @@ import type { Go } from '../nav'
 import { Icon } from '../components/icons'
 import { EmptySearch, SearchBox } from '../components/Browse'
 import { PickFiles, Spinner } from '../components/ui'
-import { useNotify } from '../App'
-import { createFromFiles, VIDEO_TYPES } from './create'
+import { AutomaticVisuals, useNotify, useVideoImport } from '../App'
+import { VIDEO_TYPES } from './create'
 
 const STATUS: Record<ProjectSummary['status'], string> = {
   new: 'Getting started', working: 'Rendering', ready: 'Ready', interrupted: 'Paused', failed: 'Needs attention'
@@ -51,7 +51,7 @@ export function Home({ go }: { go: Go }) {
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState('updated')
   const [list, setList] = useState(() => localStorage.getItem('reel.list') === '1')
-  const notify = useNotify()
+  const { startVideo } = useVideoImport()
   const opening = useRef<string | null>(null)
   useEffect(() => {
     let live = true
@@ -85,7 +85,7 @@ export function Home({ go }: { go: Go }) {
 
   const start = async (paths: string[]) => {
     setBusy(true)
-    await createFromFiles(paths, go, notify)
+    await startVideo(paths)
     setBusy(false)
   }
 
@@ -108,6 +108,7 @@ export function Home({ go }: { go: Go }) {
           </div>
         )}
       </div>
+      <AutomaticVisuals disabled={busy} />
       {error && <div className="banner error" role="alert">{error}</div>}
       {!projects && !error && <Spinner />}
       {projects && projects.length === 0 && (

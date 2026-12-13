@@ -7,6 +7,7 @@ import { StyleStore } from './style';
 import { TOOL_NAMES, ToolContext, ToolState, captionWithCredits, listLibraryFiles, captionsForProofread, doRender, unsureWords, executeTool, load, newToolState, resolveAsset, cleanSummary } from './tools';
 import { applyLocalNote, applyPlan, localPreference } from './localNotes';
 import { draftPost, outlineScript, visibleWords } from './localWriting';
+import { addFirstVisuals } from './autoVisuals';
 import { directFirstCut, firstCutPrompt, readFirstCut } from './firstCut';
 import { AttachmentInfo, attachmentsSection, earlierUnplaced, placedAssets, validateAttachments } from './attachments';
 import {
@@ -27,6 +28,8 @@ export interface EditorDeps {
   tokenBudget?: number;
   /** show the no-AI first look while the AI edits (default true) */
   firstLook?: boolean;
+  /** Invalidated on account change, sign-out or local fallback. */
+  visualSession?: AbortSignal;
   /** apply unambiguous whole-video notes without the AI (default true) */
   fastNotes?: boolean;
 }
@@ -262,8 +265,14 @@ async function modelFirstEdit(deps: EditorDeps, provider: ModelProvider, ctx: To
     await saveProject(projectDir, p);
   }
   if (deps.firstLook !== false) ctx.renderGate = firstLook(deps, ctx, onEvent);
-  const task = deps.prompts.render('firstEdit') + (choice ? '\n\n' + firstCutPrompt(choice) : '');
-  const excluded = new Set(['set_mirror', ...(choice ? ['set_gap_cap', 'choose_music', 'set_music_automation'] : [])]);
+  const visuals = choice?.visuals === true && !deps.visualSession?.aborted;
+  if (visuals) ctx.visualPlan = [];
+  const instruction = visuals
+    ? 'Automatic photos and video B-roll are enabled. You MUST call plan_visuals after set_cut, before rendering. Select useful concrete subjects even when the local library is empty. Do not add a competing title, zoom or animation over those moments.'
+    : choice?.visuals === false ? 'The creator disabled automatic visuals. Skip all B-roll and visual overlays on this first edit.' : '';
+  const task = [deps.prompts.render('firstEdit'), choice && firstCutPrompt(choice), instruction].filter(Boolean).join('\n\n');
+  const excluded = new Set(['set_mirror', ...(choice ? ['set_gap_cap', 'choose_music', 'set_music_automation'] : []),
+    ...(!visuals ? ['plan_visuals'] : []), ...(choice?.visuals === false ? ['add_broll','make_animation','update_broll','remove_broll'] : [])]);
   let run: Pick<RunAgentResult, 'finished' | 'stoppedBy'> = { finished: null, stoppedBy: null };
   try {
     run = await runAgent({ provider, system: await systemPrompt(deps), task, ctx, onEvent, signal, maxSteps: deps.maxSteps ?? 16, tools: TOOL_NAMES.filter(name => !excluded.has(name)), tokenBudget: deps.tokenBudget, preload: ['get_project', 'get_transcript'] });
@@ -294,10 +303,27 @@ ${summary}
   }
   await proofreadCaptions(deps, provider, ctx, onEvent, signal);
   await wrapUpPost(deps, provider, ctx, onEvent, signal);
+  const pass = await addFirstVisuals(ctx, deps.visualSession);
+  if (signal?.aborted) throw new AIError('cancelled','Stopped.');
   onEvent({ type: 'status', message: 'Finishing your video', pct: 94, phase: 'final' });
-  const version = await finalize(deps, ctx, onEvent);
-  const summary = withStyleEcho(honestSummary(run, ctx.state, 'first')
-    ?? 'I could not finish your first edit this time, so this version is mostly your video as it was. Try again, or tell me what to change.', ctx.state);
+  let version: number;
+  let visualSummary: string | undefined;
+  try {
+    version = await finalize(deps, ctx, onEvent);
+  } catch (error) {
+    // A missing or damaged library match must not block the original cut.
+    if (!pass.added.length || signal?.aborted) throw error;
+    const current = await loadProject(projectDir);
+    if (current.version > 0) throw error;
+    current.broll = current.broll.filter(item => !pass.added.includes(item.id));
+    if (!current.broll.length) ctx.state.changed.delete('broll');
+    await saveProject(projectDir, current);
+    visualSummary = ' The automatic media could not be rendered. I kept the cut without those additions.';
+    version = await finalize(deps, ctx, onEvent);
+  }
+  visualSummary ??= pass.summary(ctx.state.renders.at(-1)?.result?.broll);
+  const summary = withStyleEcho((honestSummary(run, ctx.state, 'first')
+    ?? 'I could not finish your first edit this time, so this version is mostly your video as it was. Try again, or tell me what to change.') + visualSummary, ctx.state);
   await snapshotVersion(projectDir, await loadProject(projectDir), version, `# v${version}\n\nFirst edit.\n\n${summary}\n`);
   onEvent({ type: 'status', message: 'Done', pct: 100 });
   return { summary, version, styleRulesAdded: ctx.state.styleRulesAdded, styleSuggestions: ctx.state.styleSuggestions, changed: [...ctx.state.changed] };
@@ -353,7 +379,7 @@ export async function applyNote(deps: EditorDeps, provider: ModelProvider | null
       const noteText = note.trim() || '(the user only attached the files below)';
       const task = deps.prompts.render('applyNote', { note: noteText }) + (files ? `\n\n${files}` : '');
       const r = await runAgent({ provider, system: await systemPrompt(deps), task, ctx, onEvent, signal, maxSteps: deps.maxSteps ?? 10,
-        tools: TOOL_NAMES.filter(name => name !== 'set_mirror' || /\b(?:unmirror|mirror(?:ed|ing)?|flip(?:ped|ping)?|backwards|reversed)\b/i.test(note)),
+        tools: TOOL_NAMES.filter(name => name !== 'plan_visuals' && (name !== 'set_mirror' || /\b(?:unmirror|mirror(?:ed|ing)?|flip(?:ped|ping)?|backwards|reversed)\b/i.test(note))),
         tokenBudget: deps.tokenBudget, preload: ['get_project', 'get_transcript'] });
       if (!ctx.state.changed.size && !ctx.state.styleRulesAdded.length) {
         return {
@@ -394,7 +420,7 @@ export async function writeScript(deps: EditorDeps, provider: ModelProvider | nu
   onEvent({ type: 'status', message: 'Writing your script', pct: 10 });
   const system = deps.prompts.render('writeScript', { idea: idea.trim(), styleRules: await deps.style.asPromptText() });
   const messages: any[] = [{ role: 'user', content: [{ type: 'text', text: `Idea: ${idea.trim()}\n\nReply with the JSON only.` }] }];
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < (provider.id === 'claude-api' ? 1 : 2); attempt++) {
     const res = await provider.complete({ system, messages, tools: [], jsonOnly: true, signal });
     const j = extractJson(res.text);
     if (j && typeof j.hook === 'string' && typeof j.script === 'string') {
@@ -439,7 +465,7 @@ export async function pickTakes(transcript: PickTakesInput, provider: ModelProvi
   const system = prompts.render('pickTakes');
   const messages: any[] = [{ role: 'user', content: [{ type: 'text', text: `${formatForPicking(transcript)}\n\nReply with ONLY the JSON object {"keep":[{"from":"wX","to":"wY"}], "notes": "..."}.` }] }];
   let lastProblems: string[] = [];
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  for (let attempt = 1; attempt <= (provider.id === 'claude-api' ? 1 : 3); attempt++) {
     const res = await provider.complete({ system, messages, tools: [], jsonOnly: true, signal: opts.signal });
     const j = extractJson(res.text);
     const raw = Array.isArray(j?.keep) ? j.keep : null;

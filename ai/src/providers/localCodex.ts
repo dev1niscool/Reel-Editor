@@ -31,7 +31,7 @@ export const CODEX_MESSAGES = {
   missing: 'We could not find the Codex app on this computer.',
   broken: 'We found the Codex app, but it did not start. Try installing it again.',
   signed_out: 'Your Codex app is not signed in yet.',
-  api: 'Codex is using an API key. Sign in to Codex with ChatGPT to use your plan. Reel Editor does not use API keys.',
+  api: 'Codex is using an API key. Sign in to Codex with ChatGPT to use your plan.',
   unknown: 'We could not tell if your Codex app is signed in. Click Check again.',
   slow: 'Your Codex app took too long to answer. Click Check again.',
 } as const;

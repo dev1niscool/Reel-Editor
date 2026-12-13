@@ -5,10 +5,13 @@ import { ConnectAI, ModelDownload, USING_CODEX } from '../components/connect'
 import { FOLDER_APP } from '../components/ui'
 import { Icon } from '../components/icons'
 import { Software } from '../components/Software'
+import { ClaudeAPI, USING_CLAUDE } from '../components/ClaudeAPI'
+import { useProviderModels } from '../components/ProviderModels'
 import { useNotify } from '../App'
 
 export function Settings({ info, onInfo }: { info: AppInfo; onInfo: (i: AppInfo) => void; go?: Go }) {
   const notify = useNotify()
+  const models = useProviderModels()
   const change = async () => {
     try {
       const p = await reel.app.chooseFolder()
@@ -38,7 +41,8 @@ export function Settings({ info, onInfo }: { info: AppInfo; onInfo: (i: AppInfo)
         <p className="muted">Choose a model for new transcriptions. Switching keeps existing transcripts and downloaded models. Downloads only start when you request them.</p>
         <ModelDownload secondary />
       </section>
-      <section className="panel"><ConnectAI onConnected={() => notify(USING_CODEX)} /></section>
+      <section className="panel"><ConnectAI models={models} onConnected={() => notify(USING_CODEX)} /></section>
+      <ClaudeAPI models={models} onConnected={() => notify(USING_CLAUDE)} />
       <Software version={info.version} />
       <footer className="about-line">
         <span className="brand-mark" aria-hidden /> Reel Editor {info.version} · Open source (MIT)

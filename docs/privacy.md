@@ -2,7 +2,7 @@
 
 **You can edit without an account.** The bundled demo and music work offline. To transcribe your own footage, download the model you want under **Settings → Speech model**. After setup, local editing, transcription, captions, previews and exports run on your computer. Reel Editor sends no usage analytics or crash reports to its developers.
 
-To keep a project offline, disconnect ChatGPT before editing, leave automatic update checks off and use local files outside cloud-synced folders. This guide covers the packaged desktop app. The public website is hosted on GitHub Pages. Its fonts, scripting, images, music and interactive examples come from that same site. The sample only uses bundled footage. There is no upload form or analytics script. GitHub handles web requests under [its privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+To keep a project offline, disconnect either AI provider before editing, leave automatic update checks off and use local files outside cloud-synced folders. This guide covers the packaged desktop app. The public website is hosted on GitHub Pages. Its fonts, scripting, images, music and interactive examples come from that same site. The sample only uses bundled footage. There is no upload form or analytics script. GitHub handles web requests under [its privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
 ## When the app goes online
 
@@ -15,16 +15,25 @@ Online services can see your public IP address, request time, software informati
 | Choose **Check now** or enable **Check automatically** under **Settings → Software & sources** | [GitHub](https://github.com/dev1niscool/Reel-Editor/releases) | A request for the latest public release. The app compares versions locally. Automatic checks are **off by default**. Enabling them can trigger a check immediately, then about once a day while the app runs. Updates require manual installation. |
 | Choose **Install Codex** and confirm the download | [GitHub and its download servers](https://github.com/openai/codex/releases) | A request for a specific Codex version for your operating system and processor. Reel Editor verifies the download and installs its own copy. |
 | Connect ChatGPT, sign in or out, or use connected editing | [OpenAI](https://openai.com/policies/privacy-policy/) | Codex handles sign-in using your browser. Connected edits can also send project text and metadata. |
+| Confirm Claude or change its active model | [Anthropic](https://www.anthropic.com/legal/privacy) at `api.anthropic.com` | The API key and model ID for a model availability check. The check generates no text. |
+| Edit or write with Claude connected | Anthropic Messages API | Authenticated, separately billed text requests. An import or note may require several calls. |
+| Import a new take with an AI connection and **Automatically add photos and video B-roll** on | Wikimedia Commons and its media servers | Short subjects from the transcript and requests for matching photos or video. This starts on for connected imports. Turn it off before importing to skip this search. |
 | Submit an image search or import a result | [Wikimedia Commons](https://commons.wikimedia.org/) and Wikimedia image servers | Your search words with image and CC0 filters, followed by requests for preview thumbnails. Import requests a larger copy of the selected image. |
 | Submit a music search, look up a public video link or import a track | [YouTube and Google](https://policies.google.com/privacy) via the bundled [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Search words or a video ID, player requests and possibly a YouTube visitor ID. Search may also try your words with “official audio” added. Import requests audio from Google’s media servers. The bundled Deno helper may run locally. The app does not use your browser’s YouTube cookies. |
 
-## What connecting ChatGPT means
+## What connecting AI means
 
-**Connecting is optional. It stays enabled across launches.** After you approve it, starting or resuming an edit, sending an editing note or asking for a script can send requests without another prompt.
+**Connecting is optional. A saved connection can stay enabled across launches.** After you approve it, starting or resuming an edit, sending an editing note or asking for a script can send requests without another prompt.
 
 Text can include spoken words from the transcript, titles, ideas, notes, scripts, draft posts, style preferences, edit decisions, settings, filenames, attachment details and render measurements. Codex also sends account, session and installation information. The editor excludes video, audio, images and thumbnails from these requests. It disables Codex analytics and feedback for its copy.
 
 In **Settings → ChatGPT via Codex**, **Disconnect** returns to local editing and keeps the sign-in. **Sign out** also asks Codex to end this app’s separate session. Neither action recalls requests already sent. OpenAI’s terms and your account settings govern how OpenAI handles them.
+
+**Claude uses the paid API.** [Anthropic requires approval to offer subscription sign-in](https://code.claude.com/docs/en/agent-sdk/overview#get-started). Use a key for one workspace from [Claude Console](https://platform.claude.com/). Pro and Max do not cover API charges. Haiku 5.5 is the default. A switch to Sonnet 5 or Opus 5 can change costs. The app asks for confirmation before activating a paid model. Use Anthropic’s workspace spending limits to cap costs.
+
+The main process stores the key in `claude-key.bin` under app data, encrypted using the operating system’s credential storage. Without a supported secure backend it stays in memory for the session. **Disconnect Claude** turns off requests. **Forget key** also removes the local copy. Revoke the key through Claude Console to disable it elsewhere. Neither action undoes charges already incurred. A disconnected or failed provider never enables the other one.
+
+**Automatic visuals** checks local library filenames and can look up short topics from kept speech. The model identifies word positions. The app builds the queries locally, filtering likely names, contact information and sensitive terms. These filters can miss context. Disable this option for private subjects. Wikimedia receives search terms, not the full transcript. The editor saves matches marked CC0 in `Library/Images` and `Library/B-roll` with source information. Review the media and rights before posting. Deleting an edit leaves the Library copies intact.
 
 ## Sharing a finished video
 
@@ -46,10 +55,10 @@ App data normally lives in `%APPDATA%\Reel Editor` on Windows, `~/Library/Applic
 
 Speech models from [the pinned Hugging Face revisions](../engine/reelengine/models/speech-models.json) go under `models/<model-name>/` in app data. Changing models leaves previous downloads in place. The optional [official Codex binary](../app/src/main/codex-release.json) goes under `tools/codex/0.177.4/` as `codex.exe` on Windows or `codex` on macOS and Linux. These installs are private to Reel Editor. The [Windows prerequisite guide](../packaging/README.md#download-and-verify) describes the separate Microsoft installer and system paths.
 
-Codex and music imports use temporary folders that the app tries to remove after each task. Interrupted jobs may leave files behind. Paused speech downloads keep partial files for resuming.
+Codex, stock video and music imports use temporary folders that the app tries to remove after each task. Interrupted jobs may leave files behind. Paused speech downloads keep partial files for resuming.
 
 Deleting a project sends it to the system trash. Check originals, library copies, exports, old folders and backups separately. Uninstalling can leave documents and app data behind. Sign out before removing app data. Back up anything you want to keep and quit the app before deleting files.
 
 ### Check the source
 
-[Storage](../app/src/main/paths.ts) · [Local animation rendering](../templates/animations/render.mjs) · [Speech downloads](../engine/reelengine/transcribe.py) · [Windows setup](../app/src/main/windows-runtime.ts) · [Updates](../app/src/main/update-check.ts) · [Codex installation](../app/src/main/managed-codex.ts) · [Connected editing](../ai/README.md) · [Image search](../app/src/main/stock.ts) · [Music search](../engine/reelengine/youtube_music.py) · [Phone sharing](../app/src/main/phone-share.ts)
+[Storage](../app/src/main/paths.ts) · [Local animation rendering](../templates/animations/render.mjs) · [Speech downloads](../engine/reelengine/transcribe.py) · [Windows setup](../app/src/main/windows-runtime.ts) · [Updates](../app/src/main/update-check.ts) · [Codex installation](../app/src/main/managed-codex.ts) · [Connected editing](../ai/README.md) · [Claude API](../ai/src/providers/claude.ts) · [Key storage](../app/src/main/claude-key.ts) · [Visual search](../app/src/main/stock.ts) · [Music search](../engine/reelengine/youtube_music.py) · [Phone sharing](../app/src/main/phone-share.ts)

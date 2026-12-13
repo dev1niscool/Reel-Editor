@@ -5,9 +5,10 @@ import { PickFiles, Spinner, useFileDrop } from '../components/ui'
 import { ModelDownload } from '../components/connect'
 import { Icon } from '../components/icons'
 import { reel } from '../api'
-import { useChatGPT, useNotify } from '../App'
+import { AutomaticVisuals, useVideoImport } from '../App'
+import { useEditingProvider } from '../components/provider'
 import { DemoButton } from './Home'
-import { createFromFiles, VIDEO_TYPES } from './create'
+import { VIDEO_TYPES } from './create'
 
 const styles = [
   { id:'natural', name:'Natural', detail:'Longer breaths, sentence case', clips:[9,11,12] },
@@ -18,8 +19,8 @@ const styles = [
 export function NewVideo({ go, firstCut, setFirstCut }: {
   go: Go; firstCut: FirstCut; setFirstCut: (next: FirstCut) => void
 }) {
-  const notify = useNotify()
-  const connected = useChatGPT()
+  const { startVideo } = useVideoImport()
+  const service = useEditingProvider()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [missing, setMissing] = useState(false)
@@ -32,7 +33,7 @@ export function NewVideo({ go, firstCut, setFirstCut }: {
     if (busy) return
     setBusy(true)
     setError(null)
-    await createFromFiles(paths, go, notify, setError, firstCut)
+    await startVideo(paths, setError)
     setBusy(false)
   }
   const drop = useFileDrop(start)
@@ -65,6 +66,7 @@ export function NewVideo({ go, firstCut, setFirstCut }: {
             onChange={e => setFirstCut({ ...firstCut, score:e.target.checked })} />
           <span>Match an original score <small>Choose from three included tracks using pace and topic.</small></span>
         </label>
+        <AutomaticVisuals />
       </fieldset>
       <div className={`drop${drop.over ? ' over' : ''}`} {...drop.props} data-testid="drop-zone">
         <div className="drop-icon">{busy ? <Spinner /> : <Icon name="import" size={30} />}</div>
@@ -72,8 +74,8 @@ export function NewVideo({ go, firstCut, setFirstCut }: {
         <p className="muted">MP4, MOV, M4V, MKV, WebM, AVI or MTS</p>
         <PickFiles className="btn primary big" label="Choose video" accept={VIDEO_TYPES} onFiles={start} disabled={busy} />
         <p className="drop-scope">
-          <Icon name={connected ? 'sparkles' : 'lock'} size={14} />
-          {connected ? 'ChatGPT can use your transcript and edit details' : 'Processed on this computer'}
+          <Icon name={service ? 'sparkles' : 'lock'} size={14} />
+          {service ? service + ' can use your transcript and edit details' : 'Processed on this computer'}
         </p>
       </div>
       {error && <div className="banner error" role="alert" data-testid="new-error">{error}</div>}

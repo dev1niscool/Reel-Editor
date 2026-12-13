@@ -1,18 +1,37 @@
 import { useEffect, useRef, useState } from 'react'
-import type { InstallInfo, InstallProgress, ModelStatus, ProviderInfo, SpeechModel, VendorInfo } from '../../../shared/api'
+import type { InstallInfo, InstallProgress, ModelStatus, SpeechModel, VendorInfo } from '../../../shared/api'
 import { reel, userMessage } from '../api'
 import { Progress, Spinner } from './ui'
 import { Icon } from './icons'
 import { Details, fileSize } from './Software'
+import { useEditingProvider } from './provider'
+import { ModelPicker, type ModelPreferences } from './ProviderModels'
 
 export const USING_CODEX = 'Using ChatGPT through the Codex CLI.'
+
+export function ProviderDisclosure({ anthropic = false }: { anthropic?: boolean }) {
+  return (
+    <div className="disclosure">
+      <Icon name="shield" size={18} />
+      <div>
+        <h3>What goes to {anthropic ? 'Anthropic' : 'OpenAI'}</h3>
+        <p>While connected, Reel Editor may share transcripts, titles, script ideas, notes, post drafts, edit settings, style rules, and media file names and metadata. {anthropic
+          ? 'Your key authenticates API requests.'
+          : 'Codex sends account and session details.'} Your video, audio and images stay on your computer.</p>
+        <h3>Automatic visuals</h3>
+        <p data-testid={anthropic ? 'claude-visuals-consent' : 'visuals-consent'}>Connected edits can add photos and video B-roll from your Library and Wikimedia Commons. This is on by default and sends short topics from your transcript to Wikimedia. You can turn it off before importing.</p>
+      </div>
+    </div>
+  )
+}
 
 /** Preserve progress if the user moves between Settings and the connection screen. */
 let download: { file: InstallInfo; result: Promise<InstallInfo | null> } | null = null
 
-/** No CLI access until the user chooses setup. Connecting requires separate consent. */
-export function ConnectAI({ onConnected }: { onConnected?: () => void }) {
-  const [connected, setConnected] = useState<boolean | null>(null)
+/** Account checks require user action. Settings reads the bundled model list offline. */
+export function ConnectAI({ onConnected, models }: { onConnected?: () => void; models?: ModelPreferences }) {
+  const service = useEditingProvider()
+  const connected = service === 'ChatGPT'
   const [info, setInfo] = useState<VendorInfo | null>(null)
   const [file, setFile] = useState<InstallInfo | null>(null)
   const [progress, setProgress] = useState<InstallProgress | null>(null)
@@ -39,6 +58,7 @@ export function ConnectAI({ onConnected }: { onConnected?: () => void }) {
     try {
       const result = await current.result
       if (result?.installed) {
+        if (live.current) void models?.refresh()
         setFile(result)
         setInfo({ vendor: 'chatgpt', state: 'signed_out', step: 'idle' })
       } else {
@@ -51,15 +71,10 @@ export function ConnectAI({ onConnected }: { onConnected?: () => void }) {
 
   useEffect(() => {
     live.current = true
-    const update = (p: ProviderInfo) => {
-      if (live.current) setConnected(p.id === 'codex-cli' && p.connected)
-    }
-    void reel.ai.active().then(update).catch((e) => { if (live.current) setError(userMessage(e)) })
-    const offChange = reel.ai.onChange(update)
     const offProgress = reel.ai.onInstall(setProgress)
     const offVendor = reel.ai.onVendor((i) => { if (i.vendor === 'chatgpt') setInfo(i) })
     if (download) void follow(download)
-    return () => { live.current = false; offVendor(); offChange(); offProgress() }
+    return () => { live.current = false; offVendor(); offProgress() }
   }, [])
 
   useEffect(() => {
@@ -81,18 +96,13 @@ export function ConnectAI({ onConnected }: { onConnected?: () => void }) {
   const connect = () => run(async () => {
     const result = await reel.ai.vendorConnect('chatgpt')
     setInfo(result)
-    if (result.step === 'done' && live.current) {
-      setConnected(true)
-      onConnected?.()
-    }
+    if (result.step === 'done' && live.current) onConnected?.()
   })
   const disconnect = () => run(async () => {
     await reel.ai.setActive('none')
-    setConnected(false)
   })
   const signOut = () => run(async () => {
     await reel.ai.signOut()
-    setConnected(false)
     setInfo(null)
     setFile(null)
   })
@@ -108,14 +118,12 @@ export function ConnectAI({ onConnected }: { onConnected?: () => void }) {
         <span className="spacer" />
         <span className="muted-sm">{connected ? 'Active' : 'Optional'}</span>
       </div>
-      <p className="muted">Use your ChatGPT plan for creative cuts, script drafts and more flexible editing notes. Plan limits apply.</p>
-      <div className="disclosure">
-        <Icon name="shield" size={18} />
-        <div>
-          <h3>What goes to OpenAI</h3>
-          <p>While connected, Reel Editor may share transcripts, titles, script ideas, notes, post drafts, edit settings, style rules, and media file names and metadata. Codex sends account and session details. Video, audio and images stay on your computer.</p>
-        </div>
-      </div>
+      <p className="muted">
+        Use your ChatGPT plan for creative cuts, script drafts and more flexible editing notes. Plan limits apply.
+        {service === 'Claude API' && ' Connecting will switch editing from the Claude API.'}
+      </p>
+      {models && <ModelPicker provider="codex" models={models} disabled={busy} />}
+      <ProviderDisclosure />
       <p className="muted-sm">Reel Editor uses its own verified copy of Codex with a separate ChatGPT sign-in. Other Codex installations are left alone.</p>
       {file && (
         <div className="package-info" data-testid="codex-details">
@@ -181,7 +189,7 @@ export function ConnectAI({ onConnected }: { onConnected?: () => void }) {
                 </button>
               )}
               {info?.state === 'ready' && <button className="btn ghost" onClick={signOut} disabled={busy} data-testid="sign-out-codex">Sign out</button>}
-              <button className={info ? 'btn ghost' : 'btn'} disabled={busy || connected === null} data-testid="check-codex" onClick={check}>
+              <button className={info ? 'btn ghost' : 'btn'} disabled={busy} data-testid="check-codex" onClick={check}>
                 {busy && !installed && <Spinner />}{info ? 'Check again' : 'Set up Codex'}
               </button>
             </div>

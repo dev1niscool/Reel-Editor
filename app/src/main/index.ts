@@ -40,6 +40,8 @@ import { createJobManager } from './jobs'
 import { createLiveVideos } from './live-video'
 import { rememberQuestion, styleConsent } from './style-consent'
 import { createAI, readFirstCut, type FirstCut, type AgentResult, type EngineHost, type ReelEditorAI } from '@reeleditor/ai'
+import { createClaudeKey } from './claude-key'
+import { createConnections, selectedModel } from './ai-connections'
 import { runAccount } from './account'
 import { isLocalAbsolutePath } from './inside-folder'
 import { localStat, ensureLocalDirectory } from './local-files'
@@ -48,7 +50,7 @@ import { createManagedCodex } from './managed-codex'
 import { createWindowsRuntime } from './windows-runtime'
 import { createMusicSearch } from './youtube'
 import mediaTools from '../../../packaging/media-tools.json'
-import { createStockLibrary } from './stock'
+import { createStockLibrary, createAutoStock } from './stock'
 import { loadDemo, newProjectFolder, seedScores } from './demo'
 import { copyExport } from './export'
 import { CODEX_GUIDE } from '../shared/config'
@@ -130,6 +132,7 @@ const runEngine: RunEngine = createEngineRunner({
 })
 
 const host: EngineHost = {
+  findStock: createAutoStock(fetch),
   runEngine,
   renderAnimation: (template, params, outPath) => renderAnimation(template, params, outPath),
   reelEditorRoot
@@ -137,6 +140,7 @@ const host: EngineHost = {
 
 let ai: ReelEditorAI
 let vendors: VendorConnect
+let connections: ReturnType<typeof createConnections>
 let win: BrowserWindow | null = null
 const aiDir = join(settingsDir(), 'ai')
 
@@ -280,7 +284,7 @@ async function appInfo(): Promise<AppInfo> {
   }
 }
 
-function startFirstEdit(slug: string, initArgs: { title: string; files: string[]; firstCut: FirstCut } | null): string {
+function startFirstEdit(slug: string, initArgs: { title: string; files: string[]; firstCut: FirstCut } | null, grant = ai.captureSession()): string {
   const dir = projectDir(slug)
   return jobs.start(slug, 'first-edit', async (emit, signal) => {
     await ensureRuntime(signal)
@@ -311,7 +315,7 @@ function startFirstEdit(slug: string, initArgs: { title: string; files: string[]
             .catch(() => undefined)
         }
       },
-      signal
+      signal, grant
     )
     // Honest "What I did": only an AI that ran to the end picked the takes and wrote the caption.
     // A notice means it stopped and (usually) the simple edit stepped in, so claim nothing.
@@ -481,22 +485,33 @@ function registerIpc(): void {
   handle('ai:cancelInstall', () => managed.cancel())
   handle('ai:vendorInstallPage', () => shell.openExternal(CODEX_GUIDE))
   handle('ai:vendorStatus', () => vendors.status())
-  handle('ai:vendorConnect', () => vendors.connect())
+  handle('ai:claudeInfo', () => connections.info())
+  handle('ai:connectClaude', (_e, key: unknown) => connections.connect(key))
+  handle('ai:forgetClaude', () => connections.forget())
+  handle('ai:modelOptions', () => connections.options())
+  handle('ai:chooseModel', (_e, provider: unknown, id: unknown) => connections.choose(provider, id))
+  handle('ai:vendorConnect', () => {
+    if (connections.busy()) throw {code:'BUSY',userMessage:'Finish choosing your AI connection first.'}
+    return vendors.connect()
+  })
   handle('ai:vendorCancel', () => vendors.cancel())
   handle('ai:vendorSignInAgain', () => vendors.signInAgain())
   handle('ai:setActive', async (_e, id: unknown) => {
-    if (id !== 'none') throw {code:'NOT_ALLOWED', userMessage:'Choose Connect ChatGPT to enable Codex.'}
+    if (id !== 'none') throw {code:'NOT_ALLOWED', userMessage:'Use the connection buttons to enable AI.'}
+    connections.cancel()
     vendors.cancel()
     await ai.setActive('none')
     broadcast('ai:change', await ai.active())
   })
   handle('ai:signOut', async () => {
     vendors.cancel()
-    await ai.setActive('none')
-    broadcast('ai:change', await ai.active())
+    if ((await ai.active()).id === 'codex-cli') {
+      await ai.setActive('none')
+      broadcast('ai:change', await ai.active())
+    }
     const bin = managed.bin()
     if (!bin || (await runAccount(bin, 'logout', aiDir, AbortSignal.timeout(30_000))).code !== 0) {
-      throw {code:'SIGN_OUT',userMessage:'Switched to local editing. Could not confirm sign-out from this copy of Codex.'}
+      throw {code:'SIGN_OUT',userMessage:'Could not confirm sign-out from this copy of Codex.'}
     }
   })
   handle('music:search', (_e, query) => music.search(query))
@@ -523,6 +538,7 @@ function registerIpc(): void {
     return d
   })
   handle('projects:create', async (_e, files: string[], direction?: unknown) => {
+    const grant = ai.captureSession()
     const firstCut = readFirstCut(direction ?? { style:'story', score:true })
     if (!firstCut) throw { code:'BAD_FIRST_CUT', userMessage:'Choose Natural, Story or Punchy to start your edit.' }
     if (!Array.isArray(files) || files.some(file => !isLocalAbsolutePath(file)))
@@ -551,7 +567,7 @@ function registerIpc(): void {
       s.status = 'working'
       s.title = title
     })
-    const jobId = startFirstEdit(slug, { title, files: videos, firstCut })
+    const jobId = startFirstEdit(slug, { title, files: videos, firstCut }, grant)
     return { slug, jobId, skipped }
   })
   handle('projects:resume', async (_e, slug: string) => {
@@ -562,6 +578,7 @@ function registerIpc(): void {
     return { jobId: startFirstEdit(slug, null) }
   })
   handle('projects:note', async (_e, slug: string, text: string, attachments?: unknown) => {
+    const grant = ai.captureSession()
     const note = String(text ?? '').trim()
     const dir = projectDir(slug)
     // never trust the page: every attached ref is re-read from THIS project's own sidecars
@@ -574,7 +591,7 @@ function registerIpc(): void {
       'note',
       async (emit, signal) => {
         const opts = files.length ? { attachments: files.map((f) => f.asset) } : undefined
-        const r: AgentResult = await ai.applyNote(dir, note, (e) => emit(e), signal, opts)
+        const r: AgentResult = await ai.applyNote(dir, note, (e) => emit(e), signal, opts, grant)
         return replyAskingAboutStyle(slug, r, r.summary)
       },
       { note: note || files.map((f) => f.name).join(', ') }
@@ -707,6 +724,7 @@ function createVendors(): VendorConnect {
         message:'Allow Reel Editor to send editing requests to OpenAI?',
         detail:[
           'While connected, Codex can send transcripts, notes, scripts, draft posts, style rules, titles, project settings and media names and metadata. The video, audio and image files stay local.',
+          'With automatic visuals on, importing a video also sends short topic searches to Wikimedia Commons. You can turn this off before importing.',
           'Your ChatGPT account must include Codex. OpenAI’s service terms and usage limits apply. You can disconnect in Settings.',
           'This sign-in is separate from your other Codex apps and is stored in ' + join(aiDir,'codex')
         ].join('\n\n')
@@ -734,6 +752,7 @@ function createWindow(): void {
   win.on('focus', () => win?.flashFrame(false))
   // The animation renderer keeps a hidden offscreen window; it must not keep the app alive.
   win.on('closed', () => {
+    connections.cancel()
     vendors.cancel()
     void stopPhoneShare()
     music.cancel()
@@ -786,11 +805,23 @@ app.whenReady().then(async () => {
     return []
   })
   if (recovered.length) log(`[recover] cleaned up ${recovered.join(', ')}`)
+  const key = createClaudeKey(settingsDir())
   ai = createAI({
     host, settingsDir: aiDir, dev: DEV_PROVIDERS, localCodex: { bin: managed.bin },
+    claudeKey: key.get, model: p => selectedModel(settings, p),
     onLocalFallback: status => broadcast('ai:change', status)
   })
   vendors = createVendors()
+  connections = createConnections({
+    settings, key, ai, vendors, bin:managed.bin, aiDir,
+    async confirm(message, detail) {
+      const result = await dialog.showMessageBox(win!, {
+        message, detail, type:'question', buttons:['Cancel','Use paid API'], defaultId:0, cancelId:0
+      })
+      return result.response === 1
+    },
+    async changed() { broadcast('ai:change', await ai.active()) }
+  })
   handleMediaProtocol(() => [reelEditorRoot()])
   registerIpc()
   createWindow()
@@ -806,6 +837,7 @@ app.on('before-quit', (e) => {
   windowsRuntime.cancel()
   music.cancel()
   vendors?.cancel()
+  connections?.cancel()
   updates.stop()
   models.cancel()
   void stopPhoneShare() // the "Send to my phone" link never outlives the app

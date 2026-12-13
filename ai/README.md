@@ -1,6 +1,6 @@
 # @reeleditor/ai
 
-Reel Editor’s editing and writing layer runs locally by default. The same project actions serve offline editing and optional text suggestions from ChatGPT through the official Codex CLI. The engine handles transcription, analysis, previews and exports. This package has no third-party runtime dependencies.
+Reel Editor’s editing and writing layer runs locally by default. The same project actions serve offline editing and optional text suggestions from ChatGPT through the official Codex CLI or Claude through the paid Anthropic API. The engine handles transcription, analysis, previews and exports. This package has no third-party runtime dependencies.
 
 ## Start a local edit
 
@@ -21,7 +21,7 @@ The offline script helper turns a topic and optional lines of supporting materia
 
 Combine commands with `and` or `then`. The editor saves one version for the complete note. A failed action or render restores the prior project and any preferences saved during that note. Use double quotes around exact words. A destructive cut requires a unique match in the current cut or a specified occurrence. A repeated cut, matching opening title, or setting already at its limit gets a local reply without creating another version.
 
-Recognized commands stay local, including explicitly timed attachments. Mixing a local command with wording the editor cannot match stops the whole note. If ChatGPT is selected, an unfamiliar request with no recognized commands can go to ChatGPT. Start a note with **`Local:`** or **`Offline:`** to rule out any Codex request, including a status check, regardless of the wording.
+Recognized commands stay local, including explicitly timed attachments. Mixing a local command with wording the editor cannot match stops the whole note. If an AI provider is selected, an unfamiliar request with no recognized commands can go to ChatGPT. Start a note with **`Local:`** or **`Offline:`** to rule out any Codex request, including a status check, regardless of the wording.
 
 | Goal | Example |
 | --- | --- |
@@ -49,13 +49,21 @@ Recognized commands stay local, including explicitly timed attachments. Mixing a
 
 Word highlighting defaults to yellow, or mint over yellow text. Use white, yellow, orange, pink, coral, red, blue, sky, green, mint, cyan, purple, black or a six-digit hex color.
 
-`Write a post` uses the current cut and corrections. A standalone `Rewrite my post caption` requests a creative rewrite from ChatGPT when connected. In local mode or inside a combined local note, it offers a different excerpt if the cut contains enough sentences. A single sentence can support only one extract.
+`Write a post` uses the current cut and corrections. A standalone `Rewrite my post caption` requests a creative rewrite from the connected provider. In local mode or inside a combined local note, it offers a different excerpt if the cut contains enough sentences. A single sentence can support only one extract.
 
-Media lookup prefers exact names and unique keyword matches in `Library/Images`, `Library/B-roll` and `Library/Music`. The editor asks for more detail when several files match. It never fetches a missing asset. The desktop app supplies the animation renderer. The standalone Python host supports ordinary text cards.
+Media lookup prefers exact names and unique keyword matches in `Library/Images`, `Library/B-roll` and `Library/Music`. The editor asks for more detail when several files match. Local notes never fetch missing assets. The desktop app supplies the animation renderer. The standalone Python host supports ordinary text cards.
+
+## First-edit visuals
+
+When the desktop host supplies `findStock` and a connected import sets `firstCut.visuals`, the provider plans photos and clips using word IDs. The app resolves these against kept speech, checks for gaps around existing visuals, prefers local matches and searches Commons for short topics. Up to seven additions are staged before the final render. The editor can skip unsuitable or unavailable media. Disabling the option suppresses this pass and video overlays on that first edit.
+
+## Optional paid Claude access
+
+The host supplies a protected `claudeKey` reader and a `model` selector. After the user approves API billing, the desktop app checks the exact model using the Anthropic Models endpoint, saves the key securely if possible and selects `claude-api`. A separate consent record binds that selection to the chosen model. No environment key, subscription or CLI login is consumed by this adapter. Requests go directly to the Anthropic Messages API and contain text and validated editor actions. See [privacy and billing](../docs/privacy.md).
 
 ## Optional ChatGPT access
 
-Use the desktop installer to configure the managed Codex CLI. The embedding app supplies `localCodex.bin` as a verified absolute executable path, or a synchronous function returning that path or `null`. The editor never scans PATH for alternative installations. A private `settingsDir/codex` home keeps this sign-in separate from other Codex sessions. Only the official CLI handles credentials. The editor neither reads tokens nor accepts API keys.
+Use the desktop installer to configure the managed Codex CLI. The embedding app supplies `localCodex.bin` as a verified absolute executable path, or a synchronous function returning that path or `null`. The editor never scans PATH for alternative installations. A private `settingsDir/codex` home keeps this sign-in separate from other Codex sessions. Only the official CLI handles credentials. The Codex adapter neither reads tokens nor accepts OpenAI API keys. Automatic uses the first visible model by bundled priority. Overrides must exist in the same offline catalog.
 
 ```ts
 const editor = createAI({
@@ -76,7 +84,7 @@ The optional `onLocalFallback` callback updates the host's connection indicator 
 
 ChatGPT receives text needed for the requested task. This may include the idea, note, project title, transcript, saved style preferences, edit decisions, current post, media filenames, attachment metadata and local render metrics. The CLI supplies its own account and request metadata, including session and installation identifiers. Source footage, sound, still frames and thumbnails stay local. OpenAI’s plan limits and data policies apply. Reel Editor has no credit system or API billing fallback.
 
-Each model request uses an ephemeral, read-only session. The editor disables CLI analytics, feedback, telemetry exporters, user config, web access tools, hooks, shell tools, plugins, MCP servers and subagents. It creates a minimal text-only model catalog from the installed CLI’s bundled metadata to exclude model-specific tools. Only validated editor actions are applied. An incompatible CLI fails closed. The editor uses a private temporary directory for the text response and deletes it after the request.
+Each Codex request uses an ephemeral, read-only session. The editor disables CLI analytics, feedback, telemetry exporters, user config, web access tools, hooks, shell tools, plugins, MCP servers and subagents. It creates a minimal text-only model catalog from the installed CLI’s bundled metadata to exclude model-specific tools. Only validated editor actions are applied. An incompatible CLI fails closed. The editor uses a private temporary directory for the text response and deletes it after the request.
 
 ## Development
 

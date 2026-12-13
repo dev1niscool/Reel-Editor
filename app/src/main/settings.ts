@@ -8,6 +8,8 @@ export interface Settings {
   firstRunDone: boolean
   root: string | null
   speechModel?: SpeechModel
+  codexModel?: string
+  claudeModel?: string
 }
 
 export async function loadSettings(): Promise<Settings> {
@@ -15,6 +17,8 @@ export async function loadSettings(): Promise<Settings> {
   const root = saved?.root
   return {
     firstRunDone: saved?.firstRunDone === true,
+    ...(typeof saved?.codexModel === 'string' ? { codexModel: saved.codexModel } : {}),
+    ...(typeof saved?.claudeModel === 'string' ? { claudeModel: saved.claudeModel } : {}),
     ...(isSpeechModel(saved?.speechModel) ? { speechModel: saved.speechModel } : {}),
     root: typeof root === 'string' && isAbsolute(root) && !/^[\\/]{2}/.test(root) ? root : null
   }

@@ -60,11 +60,12 @@ def candidate_times(ctx, sid: str, at, half: float | None = None) -> list[float]
     info = probe(source_path(ctx, sid), ctx)
     dur = info["duration"]
     if at is not None:
+        at = tools.frame_time(at, info)
         step = 1 / 4 if getattr(ctx, "draft", False) else 1 / 8
         half = half if half is not None else SEARCH_HALF
         if half <= EXACT_HALF:
             step = 1 / 15
-        a, b = max(0.0, at - half), min(dur - 0.05, at + half)
+        a, b = max(0.0, at - half), tools.frame_time(at + half, info)
         return [round(a + k * step, 3) for k in range(int((b - a) / step) + 1)]
     # no time given: spread across the kept parts of this source
     spans = [(float(s.src_start), float(s.src_end)) for s in (ctx.out_timeline or []) if s.source == sid] \
@@ -165,10 +166,18 @@ def render(ctx, out_png) -> Path:
     rows = score_frames(ctx, sid, times)
     best = max(rows, key=lambda r: r.get("score", 0.0)) if rows else {"t": at or 0.0}
     if not best.get("score"):
-        best = {"t": at if at is not None else times[len(times) // 2]}
+        source = next(s for s in sources if s["id"] == sid)
+        best = {"t": tools.frame_time(at if at is not None else times[len(times) // 2], source)}
         log("cover: no face found near the chosen time; using the frame as is")
     W, H, _ = fmt_of(ctx)
-    frame = grab_frame(source_path(ctx, sid), best["t"], ctx)
+    try:
+        frame = grab_frame(source_path(ctx, sid), best["t"], ctx)
+    except EngineError as exc:
+        # Container duration can include an audio tail after the final video frame.
+        if exc.code != "FRAME_FAILED" or not best["t"]:
+            raise
+        best = {"t": 0.0}
+        frame = grab_frame(source_path(ctx, sid), best["t"], ctx)
     rect = reframe_rect(ctx, sid)
     if frame.shape[1] < rect[0] + rect[2] or frame.shape[0] < rect[1] + rect[3]:
         rect = None                          # source metadata disagrees with the decoded frame

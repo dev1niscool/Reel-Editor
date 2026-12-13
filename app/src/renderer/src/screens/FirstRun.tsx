@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ConnectAI, ModelDownload } from '../components/connect'
 import { Icon } from '../components/icons'
 import { reel } from '../api'
+import { useEditingProvider } from '../components/provider'
 
 const CHAPTERS = ['Welcome', 'Speech model', 'Editing mode']
 
@@ -9,13 +10,11 @@ export function FirstRun({ onDone }: { onDone: () => void; platform?: string }) 
   const [step, setStep] = useState(0)
   const [more, setMore] = useState(false)
   const [modelReady, setModelReady] = useState(false)
-  const [connected, setConnected] = useState(false)
+  const service = useEditingProvider()
   useEffect(() => {
     void reel.model.status().then((m) => setModelReady(m.installed)).catch(() => {})
-    void reel.ai.active().then((p) => setConnected(p.connected && p.id === 'codex-cli')).catch(() => {})
     const offModel = reel.model.onProgress((m) => setModelReady(m.installed))
-    const offProvider = reel.ai.onChange((p) => setConnected(p.connected && p.id === 'codex-cli'))
-    return () => { offModel(); offProvider() }
+    return offModel
   }, [])
 
   return (
@@ -48,16 +47,17 @@ export function FirstRun({ onDone }: { onDone: () => void; platform?: string }) 
           )}
           {step === 2 && !more && (
             <>
-              <h1 className="compact-title">{connected ? 'ChatGPT is on' : 'Edit in local mode'}</h1>
-              <p className="lead">{connected
-                ? 'Your ChatGPT connection is active. Manage what you share or disconnect in Settings.'
+              <h1 className="compact-title">{service ? service + ' is on' : 'Edit in local mode'}</h1>
+              <p className="lead">{service
+                ? service === 'Claude API' ? 'Anthropic bills API usage separately. Manage your connection or disconnect in Settings.'
+                  : 'Your ChatGPT connection is active. Manage what you share or disconnect in Settings.'
                 : 'Edit with short instructions like “Tighten pauses” or “Yellow captions”. You can also cut words and adjust the look by hand.'}</p>
               <div className="first-actions">
                 <button className="btn primary big" onClick={onDone} data-testid="skip">
-                  {connected ? 'Continue' : 'Continue locally'} <Icon name="forward" />
+                  {service ? 'Continue' : 'Continue locally'} <Icon name="forward" />
                 </button>
                 <button className="link" onClick={() => setMore(true)} data-testid="first-connect">
-                  {connected ? 'Manage connection' : 'Explore optional ChatGPT editing'}
+                  {service === 'ChatGPT' ? 'Manage ChatGPT via Codex' : 'Explore optional ChatGPT editing'}
                 </button>
               </div>
             </>

@@ -120,7 +120,7 @@
           <div class="chooser" role="group" aria-label="Explore editing tools">
             <button class="choice" aria-pressed="true" data-part="cut"><svg><use href="#scissors"/></svg><span data-short="Cut">Cut by word<small>Shorten long pauses and cut repeated takes. Click a word to hear its exact spot in the video.</small></span></button>
             <button class="choice" aria-pressed="false" data-part="text"><svg><use href="#captions"/></svg><span data-short="Captions">Style the captions<small>Highlight each spoken word or animate the whole line. Edit the text and export timed subtitle files.</small></span></button>
-            <button class="choice" aria-pressed="false" data-part="visuals"><svg><use href="#stack"/></svg><span data-short="B-roll">Layer in B-roll<small>Pin an image, a clip or an animated title to a phrase. It stays with your words as the timing changes.</small></span></button>
+            <button class="choice" aria-pressed="false" data-part="visuals"><svg><use href="#stack"/></svg><span data-short="B-roll">Layer in B-roll<small>With AI connected, your first cut can pair spoken words with photos and clips. Swap any match.</small></span></button>
             <button class="choice" aria-pressed="false" data-part="music"><svg><use href="#audio"/></svg><span data-short="Music">Mix the soundtrack<small>Pick a song, skip the intro and let the editor lower the music under speech. Try the three included scores here.</small></span></button>
           </div>
           <div class="lab" data-part="cut">
@@ -184,7 +184,7 @@
           </div>
           <div class="how-list">
             <div><span>01</span><h3>Bring your takes</h3><p>Pick Natural, Story or Punchy. Drop in your takes and let the desktop app transcribe them on your computer.</p></div>
-            <div><span>02</span><h3>Direct the edit</h3><p>Use local commands or connect ChatGPT through Codex for more flexible notes. Save style preferences for your next video.</p></div>
+            <div><span>02</span><h3>Direct the edit</h3><p>Write an edit note or connect Codex or Claude to add photos and clips as you import. Save the style you like.</p></div>
             <div><span>03</span><h3>Take it with you</h3><p>Export an MP4 with a cover, post text and subtitle files. Scan a temporary QR code to move it to your phone on the same network.</p></div>
           </div>
         </div>
@@ -198,12 +198,12 @@
           </details>
           <details>
             <summary>Is it really free?<svg><use href="#plus"/></svg></summary>
-            <p>Yes. The app is free to use, with no sign-up or watermarks. Connecting ChatGPT is optional and uses your existing Codex access, subject to your plan’s limits. Reel Editor has no credit system.</p>
+            <p>Yes. The app is free to use, with no sign-up or watermarks. Optional AI editing uses your ChatGPT plan’s Codex allowance or a separately billed Claude API key. Reel Editor has no credit system.</p>
           </details>
           <details>
             <summary>Does my footage leave my device?<svg><use href="#plus"/></svg></summary>
-            <p>Reel Editor processes video and audio on your computer. It can work offline after setup. You choose when to download a model, check for updates, search online, connect ChatGPT or start a local phone transfer. A synced project folder may be uploaded by your own backup service.</p>
-            <p>If you connect ChatGPT, OpenAI receives text such as transcripts, edit notes, draft posts, style rules and file metadata. <a href="https://github.com/dev1niscool/Reel-Editor/blob/main/docs/privacy.md">Read the privacy guide</a>.</p>
+            <p>Reel Editor processes video and audio on your computer. It can work offline after setup. You choose when to download a model, check for updates, search online, connect an AI provider or start a local phone transfer. A synced project folder may be uploaded by your own backup service.</p>
+            <p>If you connect Codex or Claude, that provider receives text such as transcripts, notes and filenames. Automatic visuals can send short topics to Wikimedia Commons. Turn this off before importing to skip those searches. <a href="https://github.com/dev1niscool/Reel-Editor/blob/main/docs/privacy.md">Read the privacy guide</a>.</p>
           </details>
           <details>
             <summary>What does the first download include?<svg><use href="#plus"/></svg></summary>
@@ -216,7 +216,7 @@
           </details>
           <details>
             <summary>Do I need an API key?<svg><use href="#plus"/></svg></summary>
-            <p>No. Local transcription, cuts, captions, music and common editing notes work without a key. For optional ChatGPT assistance, install the verified OpenAI Codex CLI from Settings and sign in through your browser.</p>
+            <p>Local editing and Codex work without a key. For Codex, sign in with ChatGPT. Your plan’s limits apply. <strong>Claude requires a paid Anthropic API key.</strong> Anthropic requires prior approval for third-party subscription sign-in. Claude Pro and Max do not cover usage here. You can change either provider’s model in Settings.</p>
           </details>
         </div>
       </section>
@@ -225,11 +225,11 @@
           <h2 id="download-title">Make your next reel<span>.</span></h2>
           <p>Free, open source and yours to keep.</p>
           <div id="installers" class="platforms">
-            <a class="btn light" href="https://github.com/dev1niscool/Reel-Editor/releases/download/v0.2.0/Reel-Editor-Setup-0.2.0-x64.exe" aria-label="Download Reel Editor for Windows x64 · EXE"><svg><use href="#down"/></svg><span>Windows <small>x64 · EXE</small></span></a>
-            <a class="btn light" href="https://github.com/dev1niscool/Reel-Editor/releases/download/v0.2.0/Reel-Editor-0.2.0-arm64.dmg" aria-label="Download Reel Editor for macOS 15+ Apple silicon · DMG"><svg><use href="#down"/></svg><span>macOS 15+ <small>Apple silicon · DMG</small></span></a>
-            <a class="btn light" href="https://github.com/dev1niscool/Reel-Editor/releases/download/v0.2.0/Reel-Editor-0.2.0-linux-x64.tar.gz" aria-label="Download Reel Editor for Linux x64 · TAR.GZ"><svg><use href="#down"/></svg><span>Linux <small>x64 · TAR.GZ</small></span></a>
+            <a class="btn light" href="https://github.com/dev1niscool/Reel-Editor/releases/download/v0.3.0/Reel-Editor-Setup-0.3.0-x64.exe" aria-label="Download Reel Editor for Windows x64 · EXE"><svg><use href="#down"/></svg><span>Windows <small>x64 · EXE</small></span></a>
+            <a class="btn light" href="https://github.com/dev1niscool/Reel-Editor/releases/download/v0.3.0/Reel-Editor-0.3.0-arm64.dmg" aria-label="Download Reel Editor for macOS 15+ Apple silicon · DMG"><svg><use href="#down"/></svg><span>macOS 15+ <small>Apple silicon · DMG</small></span></a>
+            <a class="btn light" href="https://github.com/dev1niscool/Reel-Editor/releases/download/v0.3.0/Reel-Editor-0.3.0-linux-x64.tar.gz" aria-label="Download Reel Editor for Linux x64 · TAR.GZ"><svg><use href="#down"/></svg><span>Linux <small>x64 · TAR.GZ</small></span></a>
           </div>
-          <p class="release-info"><a href="https://github.com/dev1niscool/Reel-Editor/releases/tag/v0.2.0">Version 0.2.0</a> · <a href="https://github.com/dev1niscool/Reel-Editor/releases/download/v0.2.0/SHA256SUMS.txt">SHA-256 checksums</a> · <a href="https://github.com/dev1niscool/Reel-Editor/blob/main/packaging/README.md">Install guide</a></p>
+          <p class="release-info"><a href="https://github.com/dev1niscool/Reel-Editor/releases/tag/v0.3.0">Version 0.3.0</a> · <a href="https://github.com/dev1niscool/Reel-Editor/releases/download/v0.3.0/SHA256SUMS.txt">SHA-256 checksums</a> · <a href="https://github.com/dev1niscool/Reel-Editor/blob/main/packaging/README.md">Install guide</a></p>
           <p class="release-info notice">The Windows installer is unsigned. The Mac app hasn’t been notarized by Apple. Your system may display a warning or block installation.</p>
         </div>
       </section>

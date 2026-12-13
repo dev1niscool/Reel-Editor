@@ -8,9 +8,8 @@ import { StockImages } from '../components/StockImages'
 import { FindMusic } from '../components/FindMusic'
 import { SongPreview } from '../components/SongPreview'
 import { EmptySearch, SearchBox } from '../components/Browse'
-import { useNotify } from '../App'
-import type { Go } from '../nav'
-import { createFromFiles, describeSorted } from './create'
+import { AutomaticVisuals, useVideoImport } from '../App'
+import { describeSorted } from './create'
 
 type Bin = LibraryBin['key']
 type Preview = { file: LibraryFile; kind: Bin }
@@ -28,10 +27,10 @@ function prettySize(n: number): string {
   return Math.max(1, Math.round(n / 1e3)) + ' KB'
 }
 
-function PreviewDialog({ item: { file, kind }, close, go }: { item: Preview; close: () => void; go: Go }) {
+function PreviewDialog({ item: { file, kind }, close }: { item: Preview; close: () => void }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const notify = useNotify()
+  const { startVideo } = useVideoImport()
   const unavailable = () => setError('Preview unavailable. Open the original file to view it.')
   const isVideo = kind !== 'music' && kind !== 'images'
   return (
@@ -47,13 +46,14 @@ function PreviewDialog({ item: { file, kind }, close, go }: { item: Preview; clo
           : <img src={file.url} alt={file.name} onError={unavailable} />}
       </div>
       <p className="muted-sm">{prettySize(file.size)} · {niceDate(file.modifiedAt)}</p>
+      {isVideo && <AutomaticVisuals disabled={busy} />}
       {error && <p className="banner error" role="alert">{error}</p>}
       <div className="row">
         <button className="btn" onClick={() => reel.app.openFolder(file.path)}>Show in {FOLDER_APP}</button>
         <span className="spacer" />
         {isVideo && <button className="btn primary" disabled={busy} onClick={async () => {
           setBusy(true)
-          await createFromFiles([file.path], go, notify, setError)
+          await startVideo([file.path], setError)
           setBusy(false)
         }}>{busy ? <Spinner /> : <Icon name="scissors" size={16} />} Start new edit</button>}
       </div>
@@ -98,7 +98,7 @@ function BinSection({ bin, open }: { bin: LibraryBin; open: (item: Preview) => v
 }
 
 /** Files dropped anywhere in this view go through the same Library import in App. */
-export function Library({ refreshKey = 0, go }: { refreshKey?: number; go: Go }) {
+export function Library({ refreshKey = 0 }: { refreshKey?: number }) {
   const [bins, setBins] = useState<LibraryBin[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [query, setQuery] = useState('')
@@ -176,7 +176,7 @@ export function Library({ refreshKey = 0, go }: { refreshKey?: number; go: Go })
         void load()
         setStock(false)
       }} />}
-      {preview && <PreviewDialog item={preview} go={go} close={() => setPreview(null)} />}
+      {preview && <PreviewDialog item={preview} close={() => setPreview(null)} />}
     </div>
   )
 }

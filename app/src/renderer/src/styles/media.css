@@ -137,6 +137,20 @@
 .cut-style:has(input:checked) .clip-symbol { color: var(--accent); }
 .score-match { margin-top: 15px; width: fit-content; }
 .score-match small { margin-left: 8px; color: var(--ink-3); font-size: 13px; }
+.toggle.automatic-visuals { align-items: flex-start; line-height: 1.4; }
+.toggle.automatic-visuals input { margin-top: 2px; }
+.automatic-visuals small { display: block; font-size: 13px; color: var(--ink-2); margin-top: 3px; font-weight: 430; }
+.cut-direction .automatic-visuals { margin-top: 12px; }
+.projects-page .automatic-visuals {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  margin-bottom: 20px; padding: 13px 16px;
+}
+.automatic-visuals:has(input:not(:checked)) small { color: var(--ink-3); }
+.connection .disclosure p + h3 { margin-top: 14px; }
+@media (max-height: 800px) {
+  .projects-page:has(.automatic-visuals) .home-intro { min-height: 275px; padding-block: 27px; }
+  .projects-page:has(.automatic-visuals) .start-title { margin-top: 20px; }
+}
 @media (max-height: 800px) {
   .new-page .drop { min-height: 232px; padding: 23px; gap: 6px; }
   .new-page .drop-icon { width:48px; height:48px; border-radius: 14px; }

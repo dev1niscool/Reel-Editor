@@ -104,3 +104,49 @@ test('component disclosure, blocked silent activation, no install on check, and 
     await shot(page,'settings')
   } finally { await app.close() }
 })
+
+test('model changes, explicit paid consent and forgetting a Claude key', async () => {
+  const env = profile()
+  const {app,page} = await launch(env)
+  const id = (name: string) => page.getByTestId(name)
+  try {
+    await passFirstRun(page)
+    await id('nav-settings').click()
+    await expect(id('claude-billing')).toContainText(/bills API usage separately/)
+    await expect(id('claude-key')).toHaveAttribute('type', 'password')
+    await expect(id('codex-model')).toHaveValue('auto')
+    await expect(id('claude-model')).toHaveValue('claude-haiku-5-5')
+    expect(await page.evaluate(() => window.reel.ai.setActive('claude-api' as 'none').then(()=>false,()=>true))).toBe(true)
+    expect(await page.evaluate(() => window.reel.ai.chooseModel('claude','unknown').then(()=>false,()=>true))).toBe(true)
+    await id('claude-model').selectOption('claude-sonnet-5')
+    await expect.poll(() => page.evaluate(async () => (await window.reel.ai.claudeInfo()).model)).toBe('claude-sonnet-5')
+    await app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = async () => ({response:0, checkboxChecked:false})
+      globalThis.fetch = async (url, init) => {
+        if (init?.method !== 'GET' || String(url) !== 'https://api.anthropic.com/v1/models/claude-sonnet-5') throw Error('Unexpected request')
+        return Response.json({type:'model', id:'claude-sonnet-5', lifecycle:'active'})
+      }
+    })
+    const fixture = 'sk-ant-api03-' + 'synthetic-test-fixture'.repeat(3)
+    await id('claude-key').fill(fixture)
+    await id('connect-claude').click()
+    await expect(id('claude-key')).toHaveValue('')
+    await expect(id('claude-key')).toBeEnabled()
+    expect(await page.evaluate(() => window.reel.ai.claudeInfo())).toMatchObject({saved:false})
+    expect(await page.evaluate(() => window.reel.ai.active())).toMatchObject({id:'none'})
+    await app.evaluate(({dialog}) => {
+      dialog.showMessageBox = async () => ({response:1, checkboxChecked:false})
+    })
+    await id('claude-key').fill(fixture)
+    await id('connect-claude').click()
+    await expect(id('disconnect-claude')).toBeVisible()
+    expect(await page.evaluate(() => window.reel.ai.active())).toMatchObject({id:'claude-api', detail:'claude-sonnet-5'})
+    await id('disconnect-claude').click()
+    await expect(id('connect-claude')).toBeVisible()
+    expect(await page.evaluate(() => window.reel.ai.claudeInfo())).toMatchObject({saved:true})
+    await id('forget-claude').click()
+    await id('confirm-yes').click()
+    await expect(id('claude-key')).toBeVisible()
+    expect(await page.evaluate(() => window.reel.ai.claudeInfo())).toMatchObject({saved:false})
+  } finally { await app.close() }
+})

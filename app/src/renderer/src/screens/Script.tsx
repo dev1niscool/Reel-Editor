@@ -4,7 +4,8 @@ import { reel, userMessage } from '../api'
 import type { Go } from '../nav'
 import { Confirm, Modal, Spinner } from '../components/ui'
 import { Icon } from '../components/icons'
-import { useChatGPT, useNotify } from '../App'
+import { useNotify } from '../App'
+import { useEditingProvider } from '../components/provider'
 
 // Keep a draft through navigation without writing the script or idea into browser storage.
 let draft = { workspace: '', idea: '', result: null as ScriptResult | null }
@@ -29,7 +30,7 @@ const count = (text: string) => text.trim().split(/\s+/).filter(Boolean).length
 
 export function Script({ go, workspace }: { go: Go; workspace: string }) {
   const notify = useNotify()
-  const connected = useChatGPT()
+  const service = useEditingProvider()
   const [idea, setIdea] = useState(draft.workspace === workspace ? draft.idea : '')
   const [reset, setReset] = useState(false)
   const output = useRef<HTMLElement>(null)
@@ -69,7 +70,9 @@ export function Script({ go, workspace }: { go: Go; workspace: string }) {
       <div className="page-head">
         <div>
           <h1>Write a script</h1>
-          <p className="muted">{connected ? 'Send an idea to ChatGPT for a hook and a first draft.' : 'Turn an idea into a local outline, then rehearse it at your own pace.'}</p>
+          <p className="muted">{service ? service === 'Claude API'
+            ? 'Send your idea to the Claude API for a first draft. Anthropic API charges apply.'
+            : 'Send an idea to ChatGPT for a hook and a first draft.' : 'Turn an idea into a local outline, then rehearse it at your own pace.'}</p>
         </div>
         {result && <button className="btn small" disabled={busy} onClick={() => setReset(true)}><Icon name="plus" size={15} /> New draft</button>}
       </div>
@@ -78,8 +81,8 @@ export function Script({ go, workspace }: { go: Go; workspace: string }) {
         <textarea className="textarea" id="script-idea" placeholder="What is your video about?" value={idea} onChange={(e) => setIdea(e.target.value)} disabled={busy} />
         <div className="row wrap">
           <button className="btn primary" onClick={write} disabled={!idea.trim() || busy} data-testid="write-script">
-            {busy ? <Spinner /> : <Icon name={connected ? 'sparkles' : 'script'} size={16} />}
-            {result ? 'Replace draft' : connected ? 'Write my script' : 'Build outline'}
+            {busy ? <Spinner /> : <Icon name={service ? 'sparkles' : 'script'} size={16} />}
+            {result ? 'Replace draft' : service ? 'Write my script' : 'Build outline'}
           </button>
           {!result && <button className="btn" onClick={() => showDraft({ hook: '', script: idea, onScreenText: [] })} disabled={busy}>Write manually</button>}
           <span className="spacer" />

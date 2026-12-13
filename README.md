@@ -1,6 +1,6 @@
 # Reel Editor
 
-**Edit a video by editing the words.** Reel Editor is a free desktop app for turning spoken takes into vertical videos. It transcribes on your computer, cuts pauses, places visuals on spoken phrases and mixes music under your voice.
+Free, open-source desktop video editor for Windows, macOS and Linux. Cut by transcript, add automatic B-roll and word-timed captions, and mix music locally. Optional AI editing with Codex or Claude.
 
 [Visit the website](https://dev1niscool.github.io/Reel-Editor/) · [Download the desktop app](https://github.com/dev1niscool/Reel-Editor/releases/latest) · [Watch the walkthrough](https://dev1niscool.github.io/Reel-Editor/assets/tour.mp4) · [Privacy and downloads](docs/privacy.md)
 
@@ -34,15 +34,21 @@ Python, FFmpeg, FFprobe, yt-dlp and Deno come with the app. You can open the sam
 
 - **Set the pace.** Choose Natural for longer pauses, Story for three-word captions or Punchy for tighter cuts with highlighted words. Drop in one or more recordings. Search the transcript, jump to a word or restore a phrase.
 - **Style the captions.** Click a word, open Captions and preview the line at that point. Adjust the highlight color and pop-in effect. The exported SRT and VTT files stay plain.
+- **Get a first cut with visuals.** Connect Codex or Claude and import a new recording. **Automatically add photos and video B-roll** starts on. Reel Editor looks for relevant subjects in the words you keep, checks your Library first and can search Wikimedia Commons for media marked CC0. Review the matches in **Visuals**. Some subjects have no suitable match. Turn this off before importing to skip these lookups.
 - **Time the visuals.** Attach a photo or clip to an edit note, choose **Visuals → Match words** for suggestions based on local filenames, or use an animated title. A phrase stays attached to its picture when you cut the preceding line.
 - **Mix the soundtrack.** Let the first cut match an original score to your pace and topic, or uncheck **Match an original score** for voice only. You can add your own file or search public YouTube results. The music picker favors official audio and Topic releases. It suggests where the music starts and lets you adjust the in-point, loop and volume. Estimates can miss an intro. Availability and rights vary by track.
 - **Keep the decisions you like.** Compare renders, save supported style preferences, check the social overlays and transfer the final video to your phone on trusted Wi-Fi.
 
-## Local editing and optional ChatGPT
+## Local editing and optional AI
 
 No account, API key or Reel Editor credits are required. Try `Tighten pauses`, `2 words per caption` or `Animate "whole coast"`. See the [local command guide](ai/README.md#local-notes).
 
-For more flexible notes, connect ChatGPT in Settings. Reel Editor can download and verify its own copy of the official OpenAI Codex CLI and open the browser sign-in. Your account must have Codex access and its usage limits apply. Connected edits can send transcripts, notes, drafts, style preferences and file metadata to OpenAI. Your video and audio files stay on your computer.
+For automatic visuals, flexible notes and script writing, choose one connection in **Settings**.
+
+- **Codex uses your ChatGPT plan.** Reel Editor can install a verified copy of OpenAI’s Codex CLI. Sign in with ChatGPT. Your plan must include Codex and its limits apply. Automatic selects the highest-priority visible model in that CLI. You can pick another model your account supports.
+- **Claude requires a separately billed Anthropic API key.** [Anthropic requires prior approval](https://code.claude.com/docs/en/agent-sdk/overview#get-started) for third-party subscription login. Reel Editor uses a developer key for one workspace. Claude Pro and Max subscriptions do not cover these requests. Haiku 5.5 is the default. Sonnet 5 and Opus 5 have [different prices](https://platform.claude.com/docs/en/about-claude/pricing).
+
+Your model choice applies to future AI edits and scripts. A single import can make several requests. The selected provider receives text such as transcripts, notes, draft posts and filenames. Your video and audio stay local. If a connection fails, the editor returns to local mode. It never switches to another provider automatically.
 
 Reel Editor has no usage analytics or crash uploader. Automatic update checks are off by default. See [each optional connection, where files live and how to disconnect](docs/privacy.md).
 

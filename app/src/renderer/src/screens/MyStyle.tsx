@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { StyleRule } from '../../../shared/api'
 import { reel, userMessage } from '../api'
-import { useChatGPT, useNotify } from '../App'
+import { useNotify } from '../App'
+import { useEditingProvider } from '../components/provider'
 import { Icon } from '../components/icons'
 import { Confirm, Spinner } from '../components/ui'
 
@@ -9,7 +10,7 @@ const EXAMPLES = ['Always use yellow captions', 'Always tighten pauses', 'Always
 
 export function MyStyle() {
   const notify = useNotify()
-  const connected = useChatGPT()
+  const service = useEditingProvider()
   const [rules, setRules] = useState<StyleRule[] | null>(null)
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
@@ -37,8 +38,8 @@ export function MyStyle() {
       </div>
       <section className="panel stack">
         <h2>New rule</h2>
-        <p className="muted">{connected
-          ? 'ChatGPT receives your saved rules to guide edits while it’s connected.'
+        <p className="muted">{service
+          ? service + ' receives your saved rules to guide edits while it’s connected.'
           : 'Local mode recognizes simple editing instructions. Start with one of the examples below.'}</p>
         <form className="row" onSubmit={(e) => { e.preventDefault(); void save() }}>
           <input className="input" value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="New style rule"

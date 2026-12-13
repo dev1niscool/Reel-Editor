@@ -147,6 +147,12 @@ jobs:
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
           cat > notes.md <<EOF
+          **New in 0.3.0**
+
+          - Connect Codex or Claude and import a recording to get automatic photos and video B-roll. Reel Editor checks your Library first and can send short searches to Wikimedia Commons for media marked CC0. Disable automatic visuals before import to skip this. Review matches in Visuals.
+          - Pick your editing model in Settings. Codex uses your ChatGPT plan. Claude uses a separately billed Anthropic API key because third-party subscription sign-in requires Anthropic approval. Claude Pro and Max do not cover these requests. An edit may use several requests. Local editing remains free.
+          - Improved cover selection on short videos and muted cutaway clips.
+
           Download the Windows x64 installer, the Apple silicon disk image for macOS 15 or later, or the Linux x64 archive.
 
           On Windows, the first local edit or model download checks the media engine. If it needs Microsoft’s Visual C++ v14 x64 runtime, Reel Editor offers to download and verify [Microsoft Setup](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). You choose whether to open it and whether to install. Windows may ask for administrator approval.

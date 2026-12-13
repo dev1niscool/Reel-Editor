@@ -1,8 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 import type { AppCommand, AppInfo, ProviderInfo, FirstCut } from '../../shared/api'
 import { reel, userMessage } from './api'
 import type { Screen } from './nav'
-import { Confirm, IS_MAC, MOD, Spinner, Toast } from './components/ui'
+import { Confirm, IS_MAC, MOD, Modal, Spinner, Toast } from './components/ui'
 import { draggingOut } from './components/Player'
 import { Icon, type IconName } from './components/icons'
 import { ErrorBoundary } from './components/ErrorBoundary'
@@ -18,6 +18,7 @@ import { FirstRun } from './screens/FirstRun'
 import { Script } from './screens/Script'
 import { Connect } from './screens/Connect'
 import { createFromFiles, describeSorted } from './screens/create'
+import { editingProvider, ProviderCtx, useEditingProvider } from './components/provider'
 
 type Notify = (text: string, kind?: 'error' | 'info') => void
 const NotifyCtx = createContext<Notify>(() => {})
@@ -26,10 +27,40 @@ export const useNotify = (): Notify => useContext(NotifyCtx)
 /** Fired on window when the note box took a drop itself (Reel.tsx): the window overlay goes away. */
 export const NOTE_DROP_DONE = 'reel:note-drop-done'
 
-const ProviderCtx = createContext<ProviderInfo | null>(null)
-export const useChatGPT = () => {
-  const p = useContext(ProviderCtx)
-  return p?.id === 'codex-cli' && p.connected
+const VISUALS_KEY = 'reel.firstCut.visuals'
+type ImportError = (message: string) => void
+type VideoImport = {
+  startVideo: (paths: string[], onError?: ImportError) => Promise<void>
+  automatic: boolean | undefined
+  setAutomatic: (value: boolean) => void
+}
+const ImportCtx = createContext<VideoImport | null>(null)
+export function useVideoImport() {
+  const context = useContext(ImportCtx)
+  if (!context) throw new Error('Import controls require an open workspace.')
+  return context
+}
+
+/** All entry points share the preference. Local edits never display or submit this option. */
+export function AutomaticVisuals({ disabled = false }: { disabled?: boolean }) {
+  const { automatic, setAutomatic } = useVideoImport()
+  const description = useId()
+  const provider = useEditingProvider()
+  if (automatic === undefined) return null
+  return (
+    <label className="toggle automatic-visuals" data-testid="visuals-disclosure" data-provider={provider}>
+      <input type="checkbox" checked={automatic} disabled={disabled}
+        data-testid="auto-visuals" aria-label="Automatically add photos and video B-roll"
+        aria-describedby={description} onChange={(e) => setAutomatic(e.target.checked)} />
+      <span>
+        Automatically add photos and video B-roll
+        <small id={description}>
+          Use your Library and Wikimedia Commons. When on, short topics from your transcript go to Wikimedia. Review the results in Visuals.
+          {provider === 'Claude API' && <strong> Anthropic API charges apply even with automatic visuals off.</strong>}
+        </small>
+      </span>
+    </label>
+  )
 }
 
 const NAV = [
@@ -72,6 +103,15 @@ export function App() {
     else navigate(s)
   }, [navigate])
   const [firstCut, setFirstCut] = useState<FirstCut>({ style:'story', score:true })
+  const [automatic, setPreference] = useState(() => localStorage.getItem(VISUALS_KEY) !== '0')
+  const preference = useRef(automatic)
+  const setAutomatic = (enabled: boolean) => {
+    preference.current = enabled
+    setPreference(enabled)
+    localStorage.setItem(VISUALS_KEY, enabled ? '1' : '0')
+  }
+  const [review, setReview] = useState<string[] | null>(null)
+  const importing = useRef(false)
   const currentCut = useRef(firstCut)
   currentCut.current = firstCut
   const screenRef = useRef(screen)
@@ -81,26 +121,59 @@ export function App() {
   // A disconnect event during startup takes precedence over the in-flight snapshot.
   const startup = useRef(0)
   const providerChange = useRef(0)
+  const activeProvider = useRef<ProviderInfo | null>(null)
+  const updateProvider = useCallback((mode: ProviderInfo) => {
+    activeProvider.current = mode
+    setProvider(mode)
+  }, [])
   const openWorkspace = useCallback(() => {
     const request = ++startup.current
     const revision = providerChange.current
     setStartupError('')
     void Promise.all([reel.app.info(), reel.ai.active()]).then(([workspace, mode]) => {
       if (request !== startup.current) return
-      if (revision === providerChange.current) setProvider(mode)
+      if (revision === providerChange.current) updateProvider(mode)
       setInfo(workspace)
     }).catch((e) => {
       if (request === startup.current) setStartupError(userMessage(e))
     })
-  }, [])
+  }, [updateProvider])
   useEffect(() => {
     const off = reel.ai.onChange((mode) => {
       providerChange.current++
-      setProvider(mode)
+      updateProvider(mode)
     })
     openWorkspace()
     return () => { startup.current++; off() }
-  }, [openWorkspace])
+  }, [openWorkspace, updateProvider])
+
+  // This reads the saved mode locally. A connection event while the read is in flight wins.
+  // Only an import that displayed the connected controls can authorize automatic searches.
+  const importVideo = useCallback(async (paths: string[], disclosed: string | null, onError?: ImportError) => {
+    if (importing.current) return
+    importing.current = true
+    const revision = providerChange.current
+    const enabled = preference.current
+    const { style, score } = currentCut.current
+    try {
+      const snapshot = await reel.ai.active()
+      if (revision === providerChange.current) updateProvider(snapshot)
+      const connected = editingProvider(activeProvider.current)
+      if (connected && connected !== disclosed) {
+        setReview(paths)
+        return
+      }
+      const direction: FirstCut = connected
+        ? { style, score, visuals: enabled && preference.current }
+        : { style, score }
+      await createFromFiles(paths, go, notify, onError, direction)
+    } catch (error) {
+      if (onError) onError(userMessage(error))
+      else notify(userMessage(error), 'error')
+    } finally {
+      importing.current = false
+    }
+  }, [go, notify, updateProvider])
 
   // The main process keeps this cached locally. Reading it never starts a network request.
   useEffect(() => {
@@ -206,7 +279,14 @@ export function App() {
             setLibraryTick((t) => t + 1)
           })
           .catch((err) => notify(userMessage(err), 'error'))
-      } else void createFromFiles(paths, go, notify, undefined, currentCut.current)
+      } else {
+        // The whole window accepts drops, including screens without the import controls.
+        const option = document.querySelector<HTMLElement>('.automatic-visuals')
+        const control = option?.getBoundingClientRect()
+        const disclosed = control && control.top >= 0 && control.bottom <= window.innerHeight
+          ? option?.dataset.provider ?? null : null
+        void importVideo(paths, disclosed)
+      }
     }
     window.addEventListener('dragenter', enter)
     window.addEventListener('dragover', over)
@@ -220,7 +300,7 @@ export function App() {
       window.removeEventListener('dragleave', leave)
       window.removeEventListener('drop', drop)
     }
-  }, [firstRunDone, go, notify])
+  }, [firstRunDone, importVideo, notify])
 
   if (!info) return (
     <div className="first-shell">
@@ -245,6 +325,7 @@ export function App() {
       <NotifyCtx.Provider value={notify}>
         <div className={`first-shell ${platform}`}>
           <div className="titlebar" aria-hidden />
+          <ProviderCtx.Provider value={provider}>
           <FirstRun
             platform={info.platform}
             onDone={async () => {
@@ -256,6 +337,7 @@ export function App() {
               }
             }}
           />
+          </ProviderCtx.Provider>
         </div>
         {toastEl}
       </NotifyCtx.Provider>
@@ -264,13 +346,19 @@ export function App() {
 
   const shown = screen.name === 'connect' ? (screen.back ?? { name: 'home' }) : screen
   const section = shown.name === 'new' || shown.name === 'working' || shown.name === 'reel' ? 'home' : shown.name
-  const aiOn = provider?.id === 'codex-cli' && provider.connected
+  const service = editingProvider(provider)
+  const imports: VideoImport = {
+    startVideo: (paths, onError) => importVideo(paths, service, onError),
+    automatic: service ? automatic : undefined,
+    setAutomatic
+  }
   const compact = shown.name === 'reel'
   const back = shown.name === 'reel' ? { name: 'reel' as const, slug: shown.slug } : shown
 
   return (
     <NotifyCtx.Provider value={notify}>
       <ProviderCtx.Provider value={provider}>
+      <ImportCtx.Provider value={imports}>
       <div className={`shell ${platform}${compact ? ' compact' : ''}`}>
         <header className="titlebar">
           <Brand />
@@ -278,13 +366,14 @@ export function App() {
             <Icon name="search" size={15} /> Search videos or commands <kbd>{MOD}K</kbd>
           </button>
           <button
-            className="mode"
+            className={service === 'Claude API' ? 'mode metered' : 'mode'}
             data-testid="ai-status"
             onClick={() => go({ name: 'connect', back })}
-            title={aiOn ? 'ChatGPT through Codex is on. Manage this connection.' : 'Edits stay on this computer. Manage optional connections.'}
+            title={service === 'Claude API' ? 'Anthropic bills Claude API usage separately. Manage this connection.'
+              : service ? 'ChatGPT through Codex is on. Manage this connection.' : 'Edits stay on this computer. Manage optional connections.'}
           >
-            <Icon name={aiOn ? 'sparkles' : 'lock'} size={14} />
-            <span data-testid="sidebar-connect">{aiOn ? 'ChatGPT on' : 'Local mode'}</span>
+            <Icon name={service ? 'sparkles' : 'lock'} size={14} />
+            <span data-testid="sidebar-connect">{service ? service + ' on' : 'Local mode'}</span>
           </button>
         </header>
         <aside className="sidebar">
@@ -317,7 +406,7 @@ export function App() {
             {screen.name === 'script' && <Script go={go} workspace={info.root} />}
             {screen.name === 'working' && <Working key={screen.slug} slug={screen.slug} go={go} />}
             {screen.name === 'reel' && <Reel key={screen.slug} slug={screen.slug} go={go} fresh={screen.fresh} />}
-            {screen.name === 'library' && <Library refreshKey={libraryTick} go={go} />}
+            {screen.name === 'library' && <Library refreshKey={libraryTick} />}
             {screen.name === 'style' && <MyStyle />}
             {screen.name === 'settings' && <Settings info={info} onInfo={setInfo} go={go} />}
             {screen.name === 'connect' && <Connect back={screen.back} go={go} />}
@@ -332,6 +421,22 @@ export function App() {
           no="Keep editing" yes="Discard edits" danger onNo={() => setLeaving(null)} onYes={() => navigate(leaving)}
         />
       )}
+      {review && (
+        <Modal testid="review-import" onClose={() => setReview(null)}>
+          <h2>Start a new edit?</h2>
+          <p className="muted">{service ? service + ' can use your transcript and edit details.' : 'This edit will run on your computer.'}</p>
+          <AutomaticVisuals />
+          <div className="row">
+            <span className="spacer" />
+            <button className="btn ghost" data-autofocus onClick={() => setReview(null)}>Cancel</button>
+            <button className="btn primary" data-testid="start-import" onClick={() => {
+              setReview(null)
+              void importVideo(review, service)
+            }}>Start edit</button>
+          </div>
+        </Modal>
+      )}
+      </ImportCtx.Provider>
       </ProviderCtx.Provider>
       {dragging && !overNote && (
         <div className={`drop-overlay${screen.name === 'reel' ? ' light' : ''}`} data-testid="drop-overlay">
@@ -341,7 +446,9 @@ export function App() {
               ? 'Drop to add to your Library'
               : screen.name === 'reel'
                 ? 'Drop on your note to attach it, or here to make a new reel'
-                : 'Drop to make a reel'}
+                : service && screen.name !== 'home' && screen.name !== 'new'
+                  ? 'Drop to review your edit options'
+                  : 'Drop to make a reel'}
           </div>
         </div>
       )}

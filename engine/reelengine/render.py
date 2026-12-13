@@ -21,6 +21,7 @@ import json
 import math
 import os
 import shutil
+import tempfile
 import time
 from pathlib import Path
 from typing import Optional
@@ -616,12 +617,18 @@ def fallback_cover(ctx: RenderCtx, proj: dict, tl, src_meta: dict, src_paths: di
     vf = reframe_filter(src_meta[sid], W, H, faces.get(sid), False)
     if src_meta[sid].get("hdr") and "zscale" in tools.filters():
         vf = HDR_CHAIN + "," + vf
-    tmp = out_png.with_name(out_png.stem + ".part.png")
-    tools.text_run([ctx.ffmpeg, "-y", "-nostdin", "-hide_banner", "-loglevel", "error",
-                    *no_rotate_args(src_meta[sid]), "-ss", _f(float(t)), *tools.local_input(src_paths[sid]), "-frames:v", "1", "-vf", vf,
-                    tools.local_output(tmp)], 120, "cover frame")
-    os.replace(tmp, out_png)
-    return out_png
+    # FFmpeg can exit successfully without producing an image when only audio
+    # remains. Use a fresh path so a prior render's temporary file cannot win.
+    with tempfile.TemporaryDirectory(prefix="cover-", dir=out_png.parent) as scratch:
+        tmp = Path(scratch) / "frame.png"
+        for moment in dict.fromkeys((tools.frame_time(t, src_meta[sid]), 0.0)):
+            tools.text_run([ctx.ffmpeg, "-y", "-nostdin", "-hide_banner", "-loglevel", "error",
+                            *no_rotate_args(src_meta[sid]), "-ss", _f(moment), *tools.local_input(src_paths[sid]),
+                            "-frames:v", "1", "-vf", vf, tools.local_output(tmp)], 120, "cover frame")
+            if tmp.is_file() and tmp.stat().st_size:
+                os.replace(tmp, tools.local_output(out_png))
+                return out_png
+    raise EngineError("FRAME_FAILED", "No frame available for the cover", "I couldn't read a picture from this video.")
 
 
 # --- main ---------------------------------------------------------------------------------------

@@ -217,8 +217,12 @@ export interface DropResult {
   reason?: string
 }
 
+export interface ModelOptions {
+  selected: string
+  choices: { id: string; label: string }[]
+}
 export interface ProviderInfo {
-  id: 'codex-cli' | 'replay' | 'none'
+  id: 'codex-cli' | 'claude-api' | 'replay' | 'none'
   connected: boolean
   label: string
   detail?: string
@@ -407,6 +411,11 @@ export interface ReelApi {
     active(): Promise<ProviderInfo>
     /** Switching to Codex goes through the consent and sign-in flow. */
     setActive(id: 'none'): Promise<void>
+    claudeInfo(): Promise<{ saved: boolean; secure: boolean; destination: string; model: string }>
+    connectClaude(key?: string): Promise<boolean>
+    forgetClaude(): Promise<void>
+    modelOptions(): Promise<{ codex: ModelOptions; claude: ModelOptions }>
+    chooseModel(provider: 'codex' | 'claude', id: string): Promise<void>
     signOut(): Promise<void>
     installInfo(): Promise<InstallInfo | null>
     install(): Promise<InstallInfo | null>

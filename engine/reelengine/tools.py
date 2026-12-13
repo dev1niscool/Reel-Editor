@@ -60,6 +60,16 @@ def local_output(path) -> str:
     return str(path)
 
 
+def frame_time(requested: float, info: dict) -> float:
+    """Clamp a still-frame seek to the last frame's start, allowing for millisecond rounding."""
+    t = max(0.0, float(requested))
+    duration = float(info.get("duration") or 0)
+    if duration <= 0:
+        return t
+    fps = max(1.0, float(info.get("fps") or 30))
+    return min(t, max(0.0, duration - 1.0 / fps - 0.001))
+
+
 def _which(env: str, name: str) -> Optional[str]:
     val = os.environ.get(env)
     if val:

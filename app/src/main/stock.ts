@@ -1,12 +1,15 @@
-// Wikimedia Commons is contacted only by search() and importImage(). The renderer supplies
-// search text or an opaque result ID. It never supplies a URL, library path or credit.
+// Manual Commons browsing accepts search text and opaque result IDs. Optional first-edit
+// lookups use a separate service. Neither accepts URLs, library paths or supplied credits.
 import { nativeImage } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import type { LibraryFile, ReelApi, StockImage } from '../shared/api'
-import { binDir, libraryDir, reelEditorRoot } from './paths'
+import { binDir, reelEditorRoot } from './paths'
 import { mediaUrl } from './media-url'
+import { ensureLocalDirectory } from './local-files'
+import { qualitySize, relevance, stockTopic, videoDownload, VIDEO_LIMIT, type StockInfo, type StockKind } from './auto-stock'
+import { sanitizeStockVideo } from './stock-video'
 
 const COMMONS = 'https://commons.wikimedia.org'
 const USER_AGENT = 'ReelEditor/1.0 (https://github.com/dev1niscool/Reel-Editor)'
@@ -35,14 +38,17 @@ interface Page {
   ns?: number
   index?: number
   title?: string
-  imageinfo?: { mime?: string; thumburl?: string; extmetadata?: Record<string, { value?: string }> }[]
+  imageinfo?: StockInfo[]
+  videoinfo?: StockInfo[]
 }
 
-function searchUrl(query: string): string {
+function searchUrl(query: string, automatic?: StockKind): string {
+  const video = automatic === 'video'
   const params = new URLSearchParams({
     action: 'query', format: 'json', generator: 'search', gsrnamespace: '6',
-    gsrsearch: query + ' filetype:bitmap incategory:CC-Zero', gsrlimit: String(RESULTS),
-    prop: 'imageinfo', iiprop: 'url|mime|extmetadata', iiurlwidth: '320'
+    gsrsearch: query + (video ? ' filetype:video' : ' filetype:bitmap') + ' incategory:CC-Zero', gsrlimit: String(RESULTS),
+    ...(video ? { prop: 'videoinfo', viprop: 'url|mime|size|extmetadata|derivatives' }
+      : { prop: 'imageinfo', iiprop: automatic ? 'url|mime|size|extmetadata' : 'url|mime|extmetadata', iiurlwidth: '320' })
   })
   return COMMONS + '/w/api.php?' + params
 }
@@ -55,17 +61,27 @@ function artist(value: unknown): string {
     .replace(/[<>\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)
 }
 
-function candidate(page: Page): Candidate | null {
-  const info = page?.imageinfo?.[0]
+function commonsFile(page: Page, info: StockInfo) {
   const meta = info?.extmetadata
   if (page?.ns !== 6 || typeof page.title !== 'string' || !page.title.startsWith('File:')) return null
-  if (!info || (info.mime !== 'image/jpeg' && info.mime !== 'image/png') || typeof info.thumburl !== 'string') return null
   // Category membership alone does not guarantee CC0. Discard conflicting license data.
   if (meta?.LicenseShortName?.value !== 'CC0' || (meta.License && meta.License.value !== 'cc0')
       || (meta.LicenseUrl && !/^https?:\/\/creativecommons\.org\/publicdomain\/zero\/1\.0(?:\/|$)/.test(meta.LicenseUrl.value ?? ''))
       || (meta.AttributionRequired && meta.AttributionRequired.value !== 'false') || meta.Restrictions?.value) return null
   const file = page.title.slice(5).replaceAll(' ', '_')
-  if (!file || file.length > 255 || /[\\/%?#<>:\p{Cc}\p{Cf}]/u.test(file)) return null
+  if (!file || file.length > 255 || /[\\/%?#<>:\p{Cc}\p{Cf}\p{Cs}]/u.test(file)) return null
+  const title = file.replace(/\.[^.]+$/, '').replaceAll('_', ' ').trim()
+  const source = COMMONS + '/wiki/File:' + encodeURIComponent(file)
+  const credit = { title, author: artist(meta.Artist?.value) || 'Unknown creator', license: 'CC0', source }
+  return { file, credit }
+}
+
+function candidate(page: Page): Candidate | null {
+  const info = page?.imageinfo?.[0]
+  if (!info || (info.mime !== 'image/jpeg' && info.mime !== 'image/png') || typeof info.thumburl !== 'string') return null
+  const entry = commonsFile(page, info)
+  if (!entry) return null
+  const { file, credit } = entry
   if (!(info.mime === 'image/jpeg' ? /\.jpe?g$/i : /\.png$/i).test(file)) return null
   try {
     const u = new URL(info.thumburl)
@@ -76,9 +92,6 @@ function candidate(page: Page): Candidate | null {
     // Never follow supplied originals, description links, UTM parameters or arbitrary sizes.
     const preview = u.origin + u.pathname
     const download = preview.slice(0, preview.lastIndexOf('/') + 1) + '1920px-' + path[4]
-    const title = file.replace(/\.[^.]+$/, '').replaceAll('_', ' ').trim()
-    const source = COMMONS + '/wiki/File:' + encodeURIComponent(file)
-    const credit = { title, author: artist(meta.Artist?.value) || 'Unknown creator', license: 'CC0', source }
     return { credit, mime: info.mime, preview, download }
   } catch {
     return null
@@ -93,6 +106,8 @@ async function read(request: typeof fetch, url: string, mime: string, limit: num
   })
   const reader = response.body?.getReader()
   if (!reader) throw invalid()
+  const cancel = () => { void reader.cancel().catch(() => {}) }
+  signal.addEventListener('abort', cancel, { once: true })
   try {
     if (response.status !== 200 || response.redirected || (response.url && response.url !== url)
       || response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== mime
@@ -100,7 +115,9 @@ async function read(request: typeof fetch, url: string, mime: string, limit: num
     const chunks: Uint8Array[] = []
     let size = 0
     for (;;) {
+      signal.throwIfAborted()
       const { value, done } = await reader.read()
+      signal.throwIfAborted()
       if (done) break
       size += value.byteLength
       if (size > limit) throw invalid() // includes responses without Content-Length and decompressed data
@@ -108,8 +125,16 @@ async function read(request: typeof fetch, url: string, mime: string, limit: num
     }
     return Buffer.concat(chunks, size)
   } finally {
+    signal.removeEventListener('abort', cancel)
     await reader.cancel().catch(() => {})
   }
+}
+
+async function pagesFor(request: typeof fetch, query: string, signal: AbortSignal, automatic?: StockKind) {
+  const json = await read(request, searchUrl(query, automatic), 'application/json', 1024 * 1024, signal)
+  const data: { error?: unknown; query?: { pages?: Record<string, Page> } } = JSON.parse(json.toString('utf8'))
+  if (data.error) throw invalid()
+  return Object.values(data.query?.pages ?? {}).slice(0, RESULTS).sort((a,b) => (a?.index ?? 0) - (b?.index ?? 0))
 }
 
 // Bound memory before invoking the image decoder. Accept PNG and ordinary 8-bit JPEG headers.
@@ -136,11 +161,12 @@ function dimensions(data: Buffer, mime: Mime): [number, number] {
   throw invalid()
 }
 
-async function picture(request: typeof fetch, item: Candidate, preview: boolean, signal: AbortSignal): Promise<Buffer> {
+async function picture(request: typeof fetch, item: Candidate, preview: boolean, signal: AbortSignal, automatic = false): Promise<Buffer> {
   const limit = preview ? PREVIEW_BYTES : IMPORT_BYTES
   const raw = await read(request, preview ? item.preview : item.download, item.mime, limit, signal)
   const [width, height] = dimensions(raw, item.mime)
   if (!width || !height || width > (preview ? 330 : 1920) || height > (preview ? 1000 : 3840)) throw invalid()
+  if (automatic && !qualitySize(width, height)) throw invalid()
   const image = nativeImage.createFromBuffer(raw)
   const size = image.getSize()
   if (image.isEmpty() || size.width !== width || size.height !== height) throw invalid()
@@ -151,20 +177,15 @@ async function picture(request: typeof fetch, item: Candidate, preview: boolean,
   return clean
 }
 
-async function save(item: Candidate, data: Buffer): Promise<LibraryFile> {
+async function save(item: { credit: Credits; mime: Mime | 'video/mp4' }, data: Buffer, signal?: AbortSignal): Promise<LibraryFile> {
+  signal?.throwIfAborted()
   const root = reelEditorRoot()
-  const library = libraryDir()
-  const dir = binDir('images')
-  if (/^[\\/]{2}/.test(root)) throw invalid()
-  await fs.mkdir(root, { recursive: true })
-  // Refuse a link in either library component before creating anything below it.
-  for (const path of [library, dir]) {
-    try { await fs.mkdir(path) }
-    catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e }
-    if (!(await fs.lstat(path)).isDirectory()) throw invalid()
-  }
+  const dir = binDir(item.mime === 'video/mp4' ? 'broll' : 'images')
+  await ensureLocalDirectory(root)
+  await ensureLocalDirectory(dir, root)
+  signal?.throwIfAborted()
   const title = item.credit.title.replace(/[^\p{L}\p{N} -]+/gu, ' ').replace(/\s+/g, ' ').slice(0, 50).trim()
-  const suffix = item.mime === 'image/png' ? 'png' : 'jpg'
+  const suffix = item.mime === 'video/mp4' ? 'mp4' : item.mime === 'image/png' ? 'png' : 'jpg'
   const name = 'Commons ' + title + ' - ' + randomUUID().slice(0, 8) + '.' + suffix
   const path = join(dir, name)
   const sidecar = join(dir, '.' + name + '.credits.json')
@@ -174,9 +195,10 @@ async function save(item: Candidate, data: Buffer): Promise<LibraryFile> {
   let complete = false
   try {
     credits = await fs.open(sidecar, 'wx', 0o600)
-    await credits.writeFile(JSON.stringify(credit, null, 2) + '\n')
-    await file.writeFile(data)
+    await credits.writeFile(JSON.stringify(credit, null, 2) + '\n', { signal })
+    await file.writeFile(data, { signal })
     const st = await file.stat()
+    signal?.throwIfAborted()
     complete = true
     return { name, path, size: st.size, url: mediaUrl(path, st.mtimeMs), modifiedAt: st.mtime.toISOString() }
   } finally {
@@ -209,10 +231,7 @@ export function createStockLibrary({ request, openExternal }: Options): ReelApi[
       searching = true
       try {
         const deadline = AbortSignal.timeout(18_000)
-        const json = await read(request, searchUrl(query), 'application/json', 1024 * 1024, deadline)
-        const data: { error?: unknown; query?: { pages?: Record<string, Page> } } = JSON.parse(json.toString('utf8'))
-        if (data.error) throw invalid()
-        const pages = Object.values(data.query?.pages ?? {}).slice(0, RESULTS).sort((a,b) => (a?.index ?? 0) - (b?.index ?? 0))
+        const pages = await pagesFor(request, query, deadline)
         const items = pages.map(candidate).filter((item) => item !== null)
         const found = new Map<string, Candidate>()
         const previews: StockImage[] = []
@@ -261,5 +280,70 @@ export function createStockLibrary({ request, openExternal }: Options): ReelApi[
       try { await openExternal(item.credit.source) }
       catch { throw error('STOCK_SOURCE', 'Could not open this photo’s page in your browser.') }
     }
+  }
+}
+
+type AutomaticCandidate = Candidate | { mime: 'video/webm'; credit: Credits; download: string }
+
+function autoCandidate(page: Page, topic: string, kind: StockKind): { item: AutomaticCandidate; score: number } | null {
+  const info = kind === 'image' ? page?.imageinfo?.[0] : page?.videoinfo?.[0]
+  if (!info) return null
+  if (kind === 'image') {
+    const item = candidate(page)
+    if (!item) return null
+    const score = relevance(topic, item.credit.title, info)
+    if (score <= 0) return null
+    // Fit the largest supported Commons thumbnail to the source. Never fetch an original.
+    const width = info.width! >= 1920 ? 1920 : info.width! >= 1280 ? 1280 : 960
+    item.download = item.download.replace('/1920px-', '/' + width + 'px-')
+    return { item, score }
+  }
+  const entry = commonsFile(page, info)
+  if (!entry) return null
+  const score = relevance(topic, entry.credit.title, info)
+  if (score <= 0) return null
+  const download = videoDownload(info, entry.file)
+  return download ? { item: { mime: 'video/webm', credit: entry.credit, download }, score } : null
+}
+
+/** One optional first-edit lookup. No renderer state, browsing history or persistent query cache.
+ * The caller controls consent, the edit-wide deadline and the shared set of reserved source pages. */
+export function createAutoStock(request: typeof fetch) {
+  return async (query: string, kind: StockKind, signal: AbortSignal, used: Set<string>): Promise<string | null> => {
+    const topic = stockTopic(query)
+    if (!topic || (kind !== 'image' && kind !== 'video') || signal.aborted) return null
+    const network = () => AbortSignal.any([signal, AbortSignal.timeout(9000)])
+    try {
+      const root = reelEditorRoot()
+      const pages = await pagesFor(request, topic, network(), kind)
+      const options = pages.map(page => autoCandidate(page, topic, kind)).filter(option => option !== null)
+        .sort((a, b) => b.score - a.score)
+      const tried = new Set<string>()
+      for (const { item } of options) {
+        if (signal.aborted || tried.size === 2 || root !== reelEditorRoot()) break
+        const source = item.credit.source
+        if (used.has(source) || tried.has(source)) continue
+        tried.add(source)
+        used.add(source) // Reserve before awaiting the download, including concurrent searches.
+        try {
+          const video = item.mime === 'video/webm'
+          let data: Buffer
+          if (video) {
+            const raw = await read(request, item.download, item.mime, VIDEO_LIMIT, network())
+            if (raw.length < 16 || raw.readUInt32BE() !== 0x1a45dfa3) throw invalid()
+            data = await sanitizeStockVideo(raw, { signal })
+            if (data.length > 10 * 1024 * 1024 || data.toString('ascii', 4, 8) !== 'ftyp') throw invalid()
+          } else {
+            data = await picture(request, item, false, network(), true)
+          }
+          if (root !== reelEditorRoot()) throw invalid()
+          const file = await save({ credit: item.credit, mime: video ? 'video/mp4' : item.mime }, data, signal)
+          return (video ? 'Library/B-roll/' : 'Library/Images/') + file.name
+        } catch {
+          used.delete(source)
+        }
+      }
+    } catch { /* Search failure is optional. Never log queries, request URLs or media. */ }
+    return null
   }
 }
