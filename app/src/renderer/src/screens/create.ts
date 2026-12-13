@@ -1,3 +1,4 @@
+import type { FirstCut } from '../../../shared/api'
 import { describeSorted } from '../../../shared/describe'
 export { describeSorted }
 import { reel, userMessage } from '../api'
@@ -10,10 +11,11 @@ export async function createFromFiles(
   paths: string[],
   go: Go,
   notify: (t: string, k?: 'error' | 'info') => void,
-  onError?: (message: string) => void
+  onError?: (message: string) => void,
+  firstCut?: FirstCut
 ): Promise<boolean> {
   try {
-    const r = await reel.projects.create(paths)
+    const r = await reel.projects.create(paths, firstCut)
     go({ name: 'working', slug: r.slug })
     // After the screen change, which clears toasts: say where the other files went.
     if (r.skipped.length) notify(describeSorted(r.skipped))

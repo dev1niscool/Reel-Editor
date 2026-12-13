@@ -50,7 +50,8 @@ describe('local edits are useful without a connection', () => {
     const q = await loadProject(dir);
     expect(q.cut.keep).toEqual([{from:'w19',to:'w23'},{from:'w9',to:'w9'},{from:'w13',to:'w18'}]);
     expect(keptWords(transcript,q.cut.keep).map(w=>w.w).join(' ')).toBe('Bake the sourdough until golden. Mix Chill the dough for eighteen hours.');
-    await expect(apply('Cut "try a cold proof"')).rejects.toMatchObject({code:'phrase_missing'});
+    expect(await apply('Cut "try a cold proof"')).toMatchObject({changed: [], summary: expect.stringMatching(/already out/)});
+    await expect(apply('Cut "an entirely missing phrase"')).rejects.toMatchObject({code:'phrase_missing'});
     expect((await loadProject(dir)).version).toBe(1);
   });
 

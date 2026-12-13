@@ -24,6 +24,18 @@ import os as _os
 import pytest as _pytest
 
 
+@_pytest.fixture
+def heic_sample():
+    """A solid 64×48 test image, RGB (200, 30, 40), encoded once with
+    pillow-heif 1.9.0 at quality 90. The app uses a decode-only library.
+    """
+    import importlib.util
+
+    if not any(importlib.util.find_spec(name) for name in ("pi_heif", "pillow_heif")):
+        _pytest.skip("No HEIC decoder installed")
+    return (Path(__file__).parent / "samples" / "red.heic").read_bytes()
+
+
 @_pytest.fixture(autouse=True, scope="session")
 def _engine_test_read_dirs(tmp_path_factory):
     """Allow projects to share synthetic media stored in the test folder."""

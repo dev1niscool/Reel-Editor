@@ -48,7 +48,7 @@ def prepare() -> None:
     fetch_runtime.check_requirements()
     fetch_runtime.check_licenses()
     run(sys.executable, HERE / "gen_npm_notices.py", "--check")
-    run("node", MODULES / "electron" / "install.js")
+    run("node", HERE / "install-electron.cjs")
     run(shutil.which("npm.cmd" if os.name == "nt" else "npm") or "npm", "run", "build")
 
 

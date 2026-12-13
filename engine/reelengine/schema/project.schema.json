@@ -7,6 +7,15 @@
   "required": ["schemaVersion", "id", "title", "slug", "format", "sources", "cut"],
   "properties": {
     "schemaVersion": { "const": 1 },
+    "firstCut": {
+      "description": "One-time preferences used for the initial edit. Later versions own their settings.",
+      "type": "object",
+      "required": ["style", "score"],
+      "properties": {
+        "style": { "enum": ["natural", "story", "punchy"] },
+        "score": { "type": "boolean", "description": "Match one of the included original pieces locally." }
+      }
+    },
     "id": { "type": "string", "minLength": 1 },
     "title": { "type": "string" },
     "slug": { "type": "string", "minLength": 1 },
@@ -82,6 +91,14 @@
             "maxWords": { "type": "integer", "minimum": 1, "maximum": 12 },
             "case": { "enum": ["upper", "lower", "as-is", "title"] },
             "color": { "$ref": "#/$defs/color" },
+            "highlightColor": {
+              "anyOf": [
+                { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$", "maxLength": 7 },
+                { "type": "null" }
+              ],
+              "description": "Burn the currently spoken word in this RGB color. Omit or set null for plain captions."
+            },
+            "pop": { "type": "boolean", "description": "Ease the whole caption from 94% to full size on entry. Off unless enabled." },
             "outline": { "type": "number", "minimum": 0, "maximum": 40 },
             "outlineColor": { "$ref": "#/$defs/color" },
             "shadow": { "type": "number", "minimum": 0, "maximum": 40 },

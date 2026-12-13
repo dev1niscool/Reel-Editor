@@ -538,11 +538,23 @@ export async function detail(slug: string): Promise<ProjectDetail> {
     const p = projectMedia(dir, a)
     if (p) brollThumbs[b.id] = mediaUrl(p)
   }
-  // The raw footage, for "hold for Original" and the Working screen's first frame.
-  const srcPath = projectMedia(dir, project.sources?.[0]?.path)
+  // Resolve each take through the same local path boundary. A missing source must not be
+  // replaced with the next take because caption time is relative to its particular file.
+  const sourceVideos: Record<string,string> = Object.create(null)
+  let sourceVideo: string | null = null
+  if (Array.isArray(project.sources)) {
+    for (const [i,source] of project.sources.entries()) {
+      const src = projectMedia(dir, source?.path)
+      if (!src) continue
+      const url = mediaUrl(src)
+      if (i === 0) sourceVideo = url
+      if (typeof source.id === 'string' && source.id && !Object.hasOwn(Object.prototype, source.id))
+        sourceVideos[source.id] ??= url
+    }
+  }
   return {
     ...s,
-    sourceVideo: srcPath ? mediaUrl(srcPath) : null,
+    sourceVideo, sourceVideos,
     project,
     versions,
     words,

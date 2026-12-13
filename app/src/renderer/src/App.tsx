@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import type { AppCommand, AppInfo, ProviderInfo } from '../../shared/api'
+import type { AppCommand, AppInfo, ProviderInfo, FirstCut } from '../../shared/api'
 import { reel, userMessage } from './api'
 import type { Screen } from './nav'
 import { Confirm, IS_MAC, MOD, Spinner, Toast } from './components/ui'
@@ -71,6 +71,9 @@ export function App() {
     if (document.querySelector('[data-unsaved]')) setLeaving(s)
     else navigate(s)
   }, [navigate])
+  const [firstCut, setFirstCut] = useState<FirstCut>({ style:'story', score:true })
+  const currentCut = useRef(firstCut)
+  currentCut.current = firstCut
   const screenRef = useRef(screen)
   screenRef.current = screen
 
@@ -203,7 +206,7 @@ export function App() {
             setLibraryTick((t) => t + 1)
           })
           .catch((err) => notify(userMessage(err), 'error'))
-      } else void createFromFiles(paths, go, notify)
+      } else void createFromFiles(paths, go, notify, undefined, currentCut.current)
     }
     window.addEventListener('dragenter', enter)
     window.addEventListener('dragover', over)
@@ -310,7 +313,7 @@ export function App() {
         <main className="main">
           <ErrorBoundary resetKey={JSON.stringify(screen)} onReset={() => go({ name: 'home' })}>
             {screen.name === 'home' && <Home go={go} />}
-            {screen.name === 'new' && <NewVideo go={go} />}
+            {screen.name === 'new' && <NewVideo go={go} firstCut={firstCut} setFirstCut={setFirstCut} />}
             {screen.name === 'script' && <Script go={go} workspace={info.root} />}
             {screen.name === 'working' && <Working key={screen.slug} slug={screen.slug} go={go} />}
             {screen.name === 'reel' && <Reel key={screen.slug} slug={screen.slug} go={go} fresh={screen.fresh} />}

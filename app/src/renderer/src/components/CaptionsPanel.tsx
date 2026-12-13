@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import type { ProjectJson, Word } from '../../../shared/api'
-import { groupWords } from './wordTiming'
-import { lookFromStyle, SubtitleSample, type SubtitleLook } from './Player'
+import { captionClock, captionCues, cueAt, defaultHighlight, isYellow, lookFromStyle, type CaptionPreview, type SubtitleLook } from './captionPreview'
+import { seek } from './Timeline'
+import { SubtitleSample } from './Player'
+import { Icon } from './icons'
 
 type CapStyle = Record<string, unknown>
 const SIZES = [
@@ -27,7 +29,8 @@ function positionKey(st: CapStyle): string {
 function lookKey(st: CapStyle): string {
   const color = String(st.color ?? '#FFFFFF').toUpperCase()
   const outline = String(st.outlineColor ?? '#000000').toUpperCase()
-  return LOOKS.find(({ style }) => style.color === color && style.outlineColor === outline && style.box === !!st.box)?.key ?? ''
+  return LOOKS.find(({ key, style }) => (style.color === color || key === 'yellow' && isYellow(color))
+    && style.outlineColor === outline && style.box === !!st.box)?.key ?? ''
 }
 
 function pickWithArrows(event: React.KeyboardEvent<HTMLDivElement>) {
@@ -83,41 +86,121 @@ function Swatches({ value, style, text, onPick }: { value: string; style: CapSty
 
 type Captions = NonNullable<ProjectJson['captions']>
 
-export function CaptionsPanel({ captions, words, source, change, onPreview }: {
-  captions: ProjectJson['captions']; words: Word[]; source?: string
-  change: (v: Captions, field?: string) => void; onPreview: (p: { look: SubtitleLook; text: string; at: number } | null) => void
+export function CaptionsPanel({ captions, words, output, order, sources, video, change, onPreview }: {
+  captions: ProjectJson['captions']; words: Word[]; output?: Word[]; order?: string[]
+  sources: ProjectJson['sources']; video: HTMLVideoElement | null
+  change: (v: Captions, field?: string) => void; onPreview: (p: CaptionPreview | null) => void
 }) {
   const [newFix, setNewFix] = useState({ from: '', to: '' })
   const cap = captions ?? { enabled: true }
   const style = cap.style ?? {}
   const setStyle = (extra: CapStyle, field?: string) => change({ ...cap, style: { ...style, ...extra } }, field)
-  const look = lookFromStyle(style)
+  const look = useMemo(() => lookFromStyle(cap.style), [cap.style])
   const size = Number(style.maxWords ?? 3)
-  const local = words.filter((word) => (!word.source || word.source === source) && /[\p{L}\p{N}]/u.test(word.w))
-  const opening = groupWords(local.slice(0, size), size, .4)[0]?.words ?? []
-  const at = opening.length ? (opening[0].s + opening[0].e) / 2 : .25
-  const text = opening.map((word) => word.w.replace(/[.,!?;:]+$/, '')).join(' ') || 'Your words here'
-  const sample = style.case === 'lower' ? text.toLocaleLowerCase() :
-    style.case === 'title' ? text.replace(/(^|\s)\p{L}/gu, (c) => c.toLocaleUpperCase()) : text
+  const digits = !('digits' in cap) || cap.digits !== false
+  // Freeze the opening position, then navigate cues separately from undoable style changes.
+  const [playhead] = useState(() => video?.currentTime ?? 0)
+  const clock = useMemo(() => captionClock(words, output, order, playhead), [words, output, order, playhead])
+  const cues = useMemo(() => captionCues(clock.words, size, style.case, cap.corrections, digits),
+    [clock.words, size, style.case, cap.corrections, digits])
+  const [selection, select] = useState<{ clock: typeof clock; cursor: number } | null>(null)
+  const cursor = selection?.clock === clock ? selection.cursor : clock.playhead
+  const sample = useMemo(() => cueAt(clock, cues, cursor), [clock, cues, cursor])
+  const source = sources?.find((take) => take.id === (sample.source || sources[0]?.id))
+  const move = (index: number, word = 0) => {
+    const cue = cues[index]
+    if (!cue) return
+    const at = cue.s + cue.words[word].s
+    select({ clock, cursor: at })
+    if (clock.timed) seek(video, at)
+  }
+  const [previewRun, setRun] = useState({ sample, count: 0 })
+  const replay = previewRun.sample === sample ? previewRun.count : 0
+  const [customHighlight, setCustomHighlight] = useState<string | null>(null)
+  const [reduced, setReduced] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const highlight = look.highlightColor ?? customHighlight ?? defaultHighlight(look.color)
+  const collision = !!look.highlightColor && (look.color.toUpperCase() === highlight || isYellow(look.color) && isYellow(highlight))
+  const canReplay = reduced ? !!look.highlightColor && sample.words.length > 1 : !!look.highlightColor || look.pop
+  const play = () => {
+    if (reduced) move(sample.index, (sample.focus + 1) % sample.words.length)
+    else setRun({ sample, count: replay + 1 })
+  }
+  const updateHighlight = (color: string) => {
+    setCustomHighlight(color)
+    setStyle({ highlightColor: color.toUpperCase() }, 'caption-highlight')
+  }
   useEffect(() => {
-    onPreview({ look: lookFromStyle(cap.style), at, text: cap.enabled ? sample : '' })
-  }, [cap.enabled, cap.style, at, sample, onPreview])
+    const media = matchMedia('(prefers-reduced-motion: reduce)')
+    const update = () => { setRun((run) => ({ ...run, count: 0 })); setReduced(media.matches) }
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
+  useLayoutEffect(() => {
+    onPreview({ ...sample, look, replay, reduced, mirrored: source?.mirror === true, text: cap.enabled ? sample.text : '' })
+  }, [cap.enabled, look, sample, replay, reduced, source?.mirror, onPreview])
 
   return (
     <div className="stack caption-panel">
-      <label className="toggle">
-        <input type="checkbox" checked={cap.enabled} onChange={(e) => change({ ...cap, enabled: e.target.checked })} data-testid="subs-on" />
-        Show subtitles in the video
-      </label>
+      <div className="row wrap">
+        <label className="toggle">
+          <input type="checkbox" checked={cap.enabled} onChange={(e) => change({ ...cap, enabled: e.target.checked })} data-testid="subs-on" />
+          Show subtitles in the video
+        </label>
+        <span className="spacer" />
+        {cap.enabled && clock.words.length > 0 && (
+          <div className="cue-nav" role="group" aria-label="Preview caption">
+            <button className="icon-btn" title="Previous caption" aria-label="Previous caption" data-testid="cap-prev"
+              disabled={sample.index === 0} onClick={() => move(sample.index - 1)}><Icon name="next" size={15} /></button>
+            <span data-testid="cap-cue" aria-live="polite">{sample.index + 1} of {cues.length}</span>
+            <button className="icon-btn" title="Next caption" aria-label="Next caption" data-testid="cap-next"
+              disabled={sample.index === cues.length - 1} onClick={() => move(sample.index + 1)}><Icon name="next" size={15} /></button>
+          </div>
+        )}
+      </div>
       {cap.enabled && <div className="stack" data-testid="caption-controls">
-        <h3>Style</h3>
-        <Swatches value={lookKey(style)} style={style} text={sample} onPick={(k) => setStyle(LOOKS.find((x) => x.key === k)!.style)} />
+        <Swatches value={lookKey(style)} style={style} text={sample.text} onPick={(k) => setStyle(LOOKS.find((x) => x.key === k)!.style)} />
+        <div className="caption-effects" role="group" aria-label="Caption effects">
+          <div className="row">
+            <label className="toggle">
+              <input type="checkbox" checked={!!look.highlightColor} data-testid="cap-highlight" onChange={(e) => {
+                setStyle({ highlightColor: e.target.checked ? highlight.toUpperCase() : null })
+                if (e.target.checked && !reduced) play()
+              }} />
+              Highlight spoken word
+            </label>
+            <label className="caption-color highlight-color" title="Highlight color">
+              <span>{highlight.toUpperCase()}</span>
+              <input type="color" aria-label="Highlight color" data-testid="cap-highlight-color"
+                value={highlight} disabled={!look.highlightColor} onChange={(e) => updateHighlight(e.target.value)} />
+            </label>
+          </div>
+          {collision && (
+            <p className="muted-sm" role="status">These colors look alike.{' '}
+              <button className="link" onClick={() => updateHighlight(defaultHighlight(look.color))}>
+                Try {isYellow(look.color) ? 'mint' : 'yellow'}
+              </button>
+            </p>
+          )}
+          <div className="row">
+            <label className="toggle">
+              <input type="checkbox" checked={look.pop} data-testid="cap-pop" onChange={(e) => {
+                setStyle({ pop: e.target.checked })
+                if (e.target.checked && !reduced) play()
+              }} />
+              Pop in
+            </label>
+            <button className="tool" data-testid="cap-replay" onClick={play} disabled={!canReplay}
+              title={reduced ? 'Reduced motion is on. Step through highlighted words.' : 'Play the sample once'}>
+              <Icon name="play" size={13} /> {reduced ? 'Next word' : 'Replay effects'}
+            </button>
+          </div>
+        </div>
         <div className="choice-row">
-          <h3>Size</h3>
+          <h3>Size{!sizeKey(style) && <span className="custom-value">{look.size}</span>}</h3>
           <Seg testid="cap-size" value={sizeKey(style)} options={SIZES} onPick={(k) => setStyle({ size: SIZES.find((x) => x.key === k)!.size })} />
         </div>
         <div className="choice-row">
-          <h3>Position</h3>
+          <h3>Position{!positionKey(style) && <span className="custom-value">{Math.round(look.position * 100)}%</span>}</h3>
           <Seg testid="cap-pos" value={positionKey(style)} options={POSITIONS} onPick={(k) => setStyle({ position: POSITIONS.find((x) => x.key === k)!.position })} />
         </div>
         <div className="choice-row">
@@ -168,7 +251,9 @@ export function CaptionsPanel({ captions, words, source, change, onPreview }: {
             ))}
           </div>
         </details>
-        <p className="muted-sm">The preview uses a sample from your first take. Render a new version to see the final spacing and corrections.</p>
+        <p className="muted-sm">{clock.timed
+          ? 'Preview captions on your original footage. The final render includes your zooms and visuals.'
+          : 'Preview timing is approximate until you render this cut.'}</p>
       </div>}
       <h3 style={{ marginTop: 10 }}>Fix a word</h3>
       <p className="muted-sm">Replace misspellings in the captions. The source transcript stays the same.</p>

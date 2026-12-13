@@ -17,7 +17,7 @@ export function groupWords(words: Word[], limit = 14, maxGap = .75): Sentence[] 
 }
 
 /** Follow the previous word in a pause and cue the opening line before speech begins. */
-export function activeWord(words: Word[], at: number) {
+export function activeWord(words: Pick<Word, 's'>[], at: number) {
   let lo = 0
   let hi = words.length
   while (lo < hi) {

@@ -37,6 +37,20 @@ describe('tool schemas', () => {
 });
 
 describe('tool implementations', () => {
+  it('accepts only validated caption motion and highlight settings, retaining them across unrelated changes', async () => {
+    const { ctx, dir } = await ctxFor();
+    for (const args of [{ highlightColor: '#123' }, { highlightColor: 'red' }, { pop: 'yes' }, { color: 'not-a-color' }]) {
+      expect((await executeTool(ctx, 'set_caption_style', args)).isError).toBe(true);
+    }
+    expect((await loadProject(dir)).captions.style.highlightColor).toBeUndefined();
+    expect((await executeTool(ctx, 'set_caption_style', { highlightColor: '#FFD54A', pop: true })).isError).toBe(false);
+    await executeTool(ctx, 'set_caption_style', { size: 95, pop: null, highlightColor: null });
+    expect((await loadProject(dir)).captions.style).toMatchObject({ size: 95, pop: true, highlightColor: '#FFD54A' });
+    const state = await executeTool(ctx, 'get_project', {});
+    expect(JSON.parse(state.content).captions.style).toMatchObject({ pop: true, highlightColor: '#FFD54A' });
+    await executeTool(ctx, 'set_caption_style', { pop: false, highlightColor: 'off' });
+    expect((await loadProject(dir)).captions.style).toMatchObject({ pop: false, highlightColor: null });
+  });
   it('set_cut validates ids and reports duration', async () => {
     const { ctx, dir, events } = await ctxFor();
     const bad = await executeTool(ctx, 'set_cut', { keep: [{ from: 'w0', to: 'w999' }] });

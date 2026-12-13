@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { initPaths, binDir } from '../src/main/paths'
-import { detail, ensureRoot, projectDir, readProject, listProjects } from '../src/main/store'
+import { detail, ensureRoot, projectDir, readProject, writeProject, listProjects } from '../src/main/store'
 import { loadDemo, seedScores } from '../src/main/demo'
 import { copyExport } from '../src/main/export'
 
@@ -21,7 +21,11 @@ it('seeds the three scores without changing files people already own', async () 
   await seedScores()
   await seedScores()
   expect(await fs.readFile(myFile, 'utf8')).toBe('original')
-  expect(await fs.readdir(binDir('music'))).toEqual(expect.arrayContaining(['Afterglow.mp3', 'Night Drive.mp3', 'Paper Planes.mp3']))
+  expect((await fs.readdir(binDir('music'))).sort()).toEqual(['Afterglow (Reel Editor).mp3', 'Afterglow.mp3', 'Night Drive.mp3', 'Paper Planes.mp3'])
+  const {slug} = await loadDemo()
+  const demo = await readProject(slug)
+  expect(demo.music?.track).toBe('Library/Music/Afterglow (Reel Editor).mp3')
+  expect(await fs.readFile(myFile, 'utf8')).toBe('original')
 })
 it('opens independent playable edits including a complete timed transcript, without AI or a model', async () => {
   const [{slug: a}, {slug: b}] = await Promise.all([loadDemo(), loadDemo()])
@@ -37,6 +41,21 @@ it('opens independent playable edits including a complete timed transcript, with
   expect(first.sourceVideo).toBeTruthy()
   expect(await listProjects()).toHaveLength(2)
   expect((await fs.stat(join(projectDir(a),'media','take01.mp4'))).size).toBeGreaterThan(100000)
+})
+
+it('resolves only valid local take URLs for the caption preview', async () => {
+  const {slug} = await loadDemo()
+  const project = await readProject(slug)
+  const take = project.sources![0]
+  await fs.writeFile(join(projectDir(slug), 'media', 'take02.mp4'), 'another video')
+  project.sources = [
+    take, {id:'s2',path:'media/take02.mp4'}, {id:'s3',path:'//network/video.mp4'},
+    {id:'s4',path:'../media/take01.mp4'}, {id:'__proto__',path:take.path},
+    {id:'s5',path:'https://example.invalid/video.mp4'}
+  ]
+  await writeProject(slug, project)
+  const d = await detail(slug)
+  expect(d.sourceVideos).toEqual({s1:d.sourceVideo, s2:expect.stringMatching(/^reel-media:.*take02\.mp4$/)})
 })
 
 it('exports current title, caption and hashtags without requiring a new render', async () => {

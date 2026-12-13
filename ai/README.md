@@ -19,12 +19,18 @@ The offline script helper turns a topic and optional lines of supporting materia
 
 ## Local notes
 
-Combine commands with `and` or `then`. The editor saves one version for the complete note. A failed action or render restores the prior project and any preferences saved during that note. Use double quotes around exact words. A destructive cut requires a unique match in the current cut or a specified occurrence.
+Combine commands with `and` or `then`. The editor saves one version for the complete note. A failed action or render restores the prior project and any preferences saved during that note. Use double quotes around exact words. A destructive cut requires a unique match in the current cut or a specified occurrence. A repeated cut, matching opening title, or setting already at its limit gets a local reply without creating another version.
+
+Recognized commands stay local, including explicitly timed attachments. Mixing a local command with wording the editor cannot match stops the whole note. If ChatGPT is selected, an unfamiliar request with no recognized commands can go to ChatGPT. Start a note with **`Local:`** or **`Offline:`** to rule out any Codex request, including a status check, regardless of the wording.
 
 | Goal | Example |
 | --- | --- |
 | Change caption size, color or position | `Make captions smaller and yellow captions and move captions up` |
 | Change case and grouping | `Lowercase captions and 2 words per caption` |
+| Follow the speaker one word at a time | `Highlight each word` or `Highlight spoken words in yellow` |
+| Pick a highlight color | `Highlight each word in mint` or `Highlight each word in #70C7FF` |
+| Animate each caption as it appears | `Pop in captions` |
+| Turn either effect off | `Turn off word highlighting` or `Turn off caption motion` |
 | Correct matching captions throughout the video | `Replace "flower" with "flour"` |
 | Change pacing | `Tighten pauses` or `Relax pauses` |
 | Remove a repeated phrase | `Cut the first "let me try again"` |
@@ -38,7 +44,12 @@ Combine commands with `and` or `then`. The editor saves one version for the comp
 | Repeat the song from its start point | `Loop music` or `Stop looping the music` |
 | Take the music out | `Remove music` |
 | Refresh the social draft from the current cut | `Write a post` |
-| Remember a supported preference | `Always use yellow captions` or `Always tighten pauses` |
+| Try a different excerpt locally | `Local: Rewrite my post caption` |
+| Remember a supported preference | `Always highlight each word` or `Always pop in captions` |
+
+Word highlighting defaults to yellow, or mint over yellow text. Use white, yellow, orange, pink, coral, red, blue, sky, green, mint, cyan, purple, black or a six-digit hex color.
+
+`Write a post` uses the current cut and corrections. A standalone `Rewrite my post caption` requests a creative rewrite from ChatGPT when connected. In local mode or inside a combined local note, it offers a different excerpt if the cut contains enough sentences. A single sentence can support only one extract.
 
 Media lookup prefers exact names and unique keyword matches in `Library/Images`, `Library/B-roll` and `Library/Music`. The editor asks for more detail when several files match. It never fetches a missing asset. The desktop app supplies the animation renderer. The standalone Python host supports ordinary text cards.
 

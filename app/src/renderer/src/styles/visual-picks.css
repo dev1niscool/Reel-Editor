@@ -1,0 +1,30 @@
+.visuals .btn.match-toggle { margin-left: auto; color: var(--accent); }
+.visual-matches { min-width: 0; }
+.visual-matches + h3 { margin-top: 6px; }
+.visual-matches .filter { max-width: 58%; min-height: 30px; }
+.visual-matches p { margin-top: 2px; }
+.visual-match {
+  display: grid;
+  grid-template-columns: 52px minmax(0,1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.visual-match > img, .visual-match > video {
+  width: 52px;
+  height: 42px;
+  object-fit: cover;
+  background: var(--soft);
+  border-radius: 6px;
+}
+.visual-match .match-time { flex: none; color: var(--accent); font: 12px var(--mono); }
+.visual-match strong { font-size: 14px; }
+.visual-match > div { min-width: 0; }
+.visual-match .btn { min-width: 88px; }
+.visual-match .btn:disabled {
+  opacity: 1;
+  background: var(--green-soft);
+  color: var(--green-ink);
+  border-color: transparent;
+}

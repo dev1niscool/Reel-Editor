@@ -35,7 +35,7 @@ function session() {
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('an unavailable Codex session stays disconnected until Connect is chosen again', () => {
-  it.each(['missing','broken','signed_out','api'])('revokes access in memory and on disk when status becomes %s', async state => {
+  it.each(['missing', 'broken', 'signed_out', 'api'])('revokes access in memory and on disk when status becomes %s', async state => {
     const { ai, status, file, options, complete, onLocalFallback } = session();
     await ai.setActive('codex-cli');
     status.state = state;
@@ -66,7 +66,7 @@ describe('an unavailable Codex session stays disconnected until Connect is chose
     expect(onLocalFallback).toHaveBeenCalledOnce();
   });
 
-  it.each(['codex_sign_in','cli_error','cli_timeout','cli_limited','codex_version'])('closes the selection on %s after a successful check', async code => {
+  it.each(['codex_sign_in', 'cli_error', 'cli_timeout', 'cli_limited', 'codex_version'])('closes the selection on %s after a successful check', async code => {
     const { ai, options, complete, onLocalFallback } = session();
     await ai.setActive('codex-cli');
     complete.mockRejectedValueOnce(new AIError(code, 'Unavailable'));
@@ -82,7 +82,7 @@ describe('an unavailable Codex session stays disconnected until Connect is chose
     const { ai, complete, onLocalFallback } = session();
     await ai.setActive('codex-cli');
     complete.mockRejectedValueOnce(new AIError('cancelled', 'Stopped.'));
-    await expect(ai.writeScript('A test idea', () => {})).rejects.toMatchObject({ code:'cancelled' });
+    await expect(ai.writeScript('A test idea', () => {})).rejects.toMatchObject({ code: 'cancelled' });
     expect((await ai.active()).id).toBe('codex-cli');
     expect(onLocalFallback).not.toHaveBeenCalled();
   });
@@ -90,17 +90,38 @@ describe('an unavailable Codex session stays disconnected until Connect is chose
   it('does not adopt a restored settings file while the app is showing local mode', async () => {
     const { ai, file, status, complete } = session();
     expect((await ai.active()).id).toBe('none');
-    fs.writeFileSync(file, JSON.stringify({active:'codex-cli',textOnlyConsent:1}));
+    fs.writeFileSync(file, JSON.stringify({ active: 'codex-cli', textOnlyConsent: 1 }));
     await ai.writeScript('A test idea', () => {});
     expect(complete).not.toHaveBeenCalled();
     expect(status.probes).toBe(0);
+  });
+
+  it('revokes a prior grant when its selection file cannot be read at startup', async () => {
+    const { ai, options, status } = session();
+    await ai.setActive('codex-cli');
+    const probes = status.probes;
+    vi.spyOn(JSON, 'parse').mockImplementationOnce(() => { throw new SyntaxError('Incomplete selection'); });
+    expect((await createAI(options).active()).id).toBe('none');
+    expect((await createAI(options).active()).id).toBe('none');
+    expect(status.probes).toBe(probes);
+  });
+
+  it('does not even probe a selected CLI for an explicit local-only note', async () => {
+    const { ai, status, complete } = session();
+    const { dir } = await makeProject();
+    await ai.setActive('codex-cli');
+    const probes = status.probes;
+    await expect(ai.applyNote(dir, 'Local: an unfamiliar instruction', () => {})).rejects.toMatchObject({ code: 'offline_note' });
+    expect((await ai.applyNote(dir, 'Offline: Rewrite my post', () => {})).changed).toEqual(['post']);
+    expect(status.probes).toBe(probes);
+    expect(complete).not.toHaveBeenCalled();
   });
 
   it('revokes only once across concurrent fallback checks', async () => {
     const { ai, status, onLocalFallback, options } = session();
     await ai.setActive('codex-cli');
     status.state = 'broken';
-    await Promise.all([ai.active(),ai.active(),ai.codexStatus()]);
+    await Promise.all([ai.active(), ai.active(), ai.codexStatus()]);
     status.state = 'ready';
     expect(onLocalFallback).toHaveBeenCalledOnce();
     expect((await createAI(options).active()).id).toBe('none');
@@ -109,11 +130,11 @@ describe('an unavailable Codex session stays disconnected until Connect is chose
   it('removes the old consent file when an atomic settings replacement fails', async () => {
     const { ai, status, file, options } = session();
     await ai.setActive('codex-cli');
-    vi.spyOn(project,'writeFileAtomic').mockRejectedValueOnce(new Error('Could not write a temporary file'));
-    status.state='missing';
+    vi.spyOn(project, 'writeFileAtomic').mockRejectedValueOnce(new Error('Could not write a temporary file'));
+    status.state = 'missing';
     expect((await ai.active()).id).toBe('none');
     expect(fs.existsSync(file)).toBe(false);
-    status.state='ready';
+    status.state = 'ready';
     expect((await createAI(options).active()).id).toBe('none');
   });
 
@@ -153,17 +174,17 @@ describe('an unavailable Codex session stays disconnected until Connect is chose
     await ai.setActive('codex-cli');
     release();
     await first;
-    await expect(note).rejects.toMatchObject({code:'offline_note'});
+    await expect(note).rejects.toMatchObject({ code: 'offline_note' });
     expect(complete).not.toHaveBeenCalled();
     expect((await ai.active()).id).toBe('codex-cli');
   });
 
   it('reports a local first edit after a failed provider check', async () => {
     const { ai, status, complete } = session();
-    const {dir}=await makeProject();
+    const { dir } = await makeProject();
     await ai.setActive('codex-cli');
     status.state = 'missing';
-    expect(await ai.firstEdit(dir, () => {})).toMatchObject({aiEdited:false});
+    expect(await ai.firstEdit(dir, () => {})).toMatchObject({ aiEdited: false });
     expect(complete).not.toHaveBeenCalled();
   });
 });

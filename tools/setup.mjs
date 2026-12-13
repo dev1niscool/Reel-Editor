@@ -187,7 +187,7 @@ function configureElectron(lock, version, check) {
   if (!/^[a-f0-9]{64}$/.test(json(join(electron, 'checksums.json'))[archive])) {
     throw Error('Missing the pinned Electron archive checksum. Run setup again.')
   }
-  if (!check) run(process.execPath, [join(electron, 'install.js')], { env: electronEnv(process.env) })
+  if (!check) run(process.execPath, [join(root, 'packaging/install-electron.cjs')], { env: electronEnv(process.env) })
   const binary = { linux: 'electron', win32: 'electron.exe', darwin: 'Electron.app/Contents/MacOS/Electron' }[process.platform]
   if (read(join(electron, 'dist/version')).replace(/^v/, '') !== version ||
       read(join(electron, 'path.txt')) !== binary || !statSync(join(electron, 'dist', binary)).isFile()) {

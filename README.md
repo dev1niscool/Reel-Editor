@@ -32,9 +32,10 @@ Python, FFmpeg, FFprobe, yt-dlp and Deno come with the app. You can open the sam
 
 ## Make it yours
 
-- **Choose your takes.** Drop one or more recordings into a project. Check the first cut, search the transcript, jump to a word or restore a phrase.
-- **Time the visuals.** Attach a photo or clip to an edit note, match a file in your library, or use a local animated title. A phrase stays attached to its picture when you cut the preceding line.
-- **Mix the soundtrack.** Audition the three original scores, add your own file or search public YouTube results. The music picker favors official audio and Topic releases. It suggests where the music starts and lets you adjust the in-point, loop and volume. Estimates can miss an intro. Availability and rights vary by track.
+- **Set the pace.** Choose Natural for longer pauses, Story for three-word captions or Punchy for tighter cuts with highlighted words. Drop in one or more recordings. Search the transcript, jump to a word or restore a phrase.
+- **Style the captions.** Click a word, open Captions and preview the line at that point. Adjust the highlight color and pop-in effect. The exported SRT and VTT files stay plain.
+- **Time the visuals.** Attach a photo or clip to an edit note, choose **Visuals → Match words** for suggestions based on local filenames, or use an animated title. A phrase stays attached to its picture when you cut the preceding line.
+- **Mix the soundtrack.** Let the first cut match an original score to your pace and topic, or uncheck **Match an original score** for voice only. You can add your own file or search public YouTube results. The music picker favors official audio and Topic releases. It suggests where the music starts and lets you adjust the in-point, loop and volume. Estimates can miss an intro. Availability and rights vary by track.
 - **Keep the decisions you like.** Compare renders, save supported style preferences, check the social overlays and transfer the final video to your phone on trusted Wi-Fi.
 
 ## Local editing and optional ChatGPT

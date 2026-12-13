@@ -1,5 +1,7 @@
 // Types shared by the main process, the preload bridge and the renderer.
 // Keep this file free of Node and DOM imports.
+import type { FirstCut } from '@reeleditor/ai'
+export type { FirstCut } from '@reeleditor/ai'
 import type { ChatAction } from './notes'
 import type { SpeechModel } from './speech-models'
 export type { SpeechModel } from './speech-models'
@@ -89,6 +91,8 @@ export interface AttachResult {
 export interface ProjectDetail extends ProjectSummary {
   /** The raw take (reel-media URL), or null before it is copied in. */
   sourceVideo: string | null
+  /** Validated raw media by take ID for caption previews in multi-camera projects. */
+  sourceVideos?: Record<string, string>
   project: ProjectJson
   versions: VersionInfo[]
   words: Word[]
@@ -106,6 +110,7 @@ export interface ProjectDetail extends ProjectSummary {
 
 // Loose mirror of project.json (docs/architecture.md section 3). The engine owns validation.
 export interface ProjectJson {
+  firstCut?: FirstCut
   schemaVersion: number
   id: string
   title: string
@@ -423,7 +428,7 @@ export interface ReelApi {
     demo(): Promise<{ slug: string }>
     list(): Promise<ProjectSummary[]>
     get(slug: string): Promise<ProjectDetail>
-    create(files: string[]): Promise<{ slug: string; jobId: string; skipped: DropResult[] }>
+    create(files: string[], firstCut?: FirstCut): Promise<{ slug: string; jobId: string; skipped: DropResult[] }>
     resume(slug: string): Promise<{ jobId: string }>
     /** Local editing commands and optional AI share the same per-project job queue. */
     note(slug: string, text: string, attachments?: string[]): Promise<{ jobId: string | null }>

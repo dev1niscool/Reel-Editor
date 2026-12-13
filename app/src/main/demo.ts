@@ -1,5 +1,6 @@
 import { constants, promises as fs } from 'node:fs'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { scoreHashes, scoreNames, type ScoreName } from '@reeleditor/ai'
 import { dirname, join } from 'node:path'
 import { binDir, demoEditDir, reelEditorRoot, sampleDir } from './paths'
 import { checkedLocalStat, ensureLocalDirectory, localStat } from './local-files'
@@ -16,13 +17,26 @@ const scores = [
 export async function seedScores() {
   const music = binDir('music')
   await ensureLocalDirectory(music, reelEditorRoot())
+  const installed = new Map<ScoreName,string>()
   for (const [asset, title] of scores) {
-    try {
-      await copySample(join(sampleDir(), 'music', asset + '.mp3'), join(music, title + '.mp3'))
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
+    const source = join(sampleDir(), 'music', asset + '.mp3')
+    const bundled = checkedLocalStat(source)
+    if (!bundled?.isFile() || bundled.size > 1024 * 1024) throw new Error('The bundled score is missing.')
+    for (const name of scoreNames(title)) {
+      const dest = join(music, name)
+      try {
+        await copySample(source, dest)
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
+      }
+      const stat = localStat(dest, music)
+      if (!stat?.isFile() || stat.size !== bundled.size) continue
+      if (createHash('sha256').update(await fs.readFile(dest)).digest('hex') !== scoreHashes[title]) continue
+      installed.set(title,'Library/Music/'+name)
+      break
     }
   }
+  return installed
 }
 
 async function copySample(source: string, dest: string): Promise<void> {
@@ -55,7 +69,13 @@ export async function loadDemo() {
   const dir = projectDir(slug)
   const created = checkedLocalStat(dir, reelEditorRoot())
   try {
-    await seedScores()
+    const installed = await seedScores()
+    if (project.music?.track === 'Library/Music/Afterglow.mp3') {
+      // The bundled V1 contains this music. Future renders must use the same track.
+      const track = installed.get('Afterglow')
+      if (!track) throw new Error('Make room for the bundled Afterglow score in Library/Music to open the demo.')
+      project.music.track = track
+    }
     const version = join(dir, 'versions', 'v1')
     await fs.mkdir(join(dir, 'versions'))
     await fs.mkdir(version)

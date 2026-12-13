@@ -115,3 +115,39 @@
 .script-starters { margin-top: 33px; }
 .script-starters .muted-sm { margin-block: 5px 16px; }
 .script-output { scroll-margin-top: 25px; }
+
+/* The small clip patterns show the relative pace without adding another player. */
+.cut-direction { border: 0; margin: 0 0 22px; min-width: 0; padding: 0; }
+.cut-direction legend { padding: 0; margin: 0 0 11px; font-weight: 650; font-size: 16px; }
+.cut-styles { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.cut-style {
+  display: grid; grid-template-columns: auto 1fr minmax(45px,29%); align-items: center;
+  column-gap: 9px; row-gap: 6px; min-height: 84px; padding: 14px 17px;
+  background: var(--panel); border: 1px solid var(--line-2); border-radius: 13px; cursor: pointer;
+  transition: border-color .2s, background-color .2s;
+}
+.cut-style input { width: 15px; height: 15px; accent-color: var(--primary); }
+.cut-name { font-size: 16px; letter-spacing: -.02em; font-weight: 650; }
+.cut-detail { grid-column: 1/-1; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
+.clip-symbol { display:flex; align-items:center; gap: 3px; color: var(--ink-3); }
+.clip-symbol i { height: 14px; border-radius: 2px; background: currentColor; }
+.clip-symbol i:nth-child(even) { opacity:.48; }
+.cut-style:hover { border-color: var(--ink-4); }
+.cut-style:has(input:checked) { border-color: var(--primary); background: var(--tint); }
+.cut-style:has(input:checked) .clip-symbol { color: var(--accent); }
+.score-match { margin-top: 15px; width: fit-content; }
+.score-match small { margin-left: 8px; color: var(--ink-3); font-size: 13px; }
+@media (max-height: 800px) {
+  .new-page .drop { min-height: 232px; padding: 23px; gap: 6px; }
+  .new-page .drop-icon { width:48px; height:48px; border-radius: 14px; }
+  .new-page .drop-icon svg { height:24px; }
+  .new-page .drop h2 { font-size:23px; }
+  .new-page .page-head { margin-bottom: 15px; }
+  .cut-style { min-height: 70px; padding: 10px 14px; }
+  .cut-direction { margin-bottom: 16px; }
+}
+@media (max-width: 1100px) {
+  .cut-styles { gap: 8px; }
+  .cut-style { padding-inline: 11px; }
+  .score-match small { margin-left: 5px; }
+}

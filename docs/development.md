@@ -48,6 +48,8 @@ node tools/setup.mjs --check --with-music
 
 npm, pip, Electron and uv can also populate their normal user caches. Setup builds `ai/dist` and `app/out` and leaves projects, settings, API keys and speech models alone. The offline `--check` verifies local versions, importability, media support and build outputs. It also hashes the Deno executable with `--with-music`. It does not reinstall packages or authenticate every file in an existing dependency tree. Use a fresh checkout for a clean install.
 
+Behind a proxy, use Node 24.22.3 as in CI or a newer Node 24 release. The [Electron installer wrapper](../packaging/install-electron.cjs) uses Node's built-in proxy support for `HTTPS_PROXY` or `https_proxy`, including `NO_PROXY` exclusions. An explicit `NODE_USE_ENV_PROXY=0` opts out. The installer retries temporary network errors up to twice and stops on a failed checksum.
+
 ## Tests
 
 The setup tests use Node's built-in test runner and can run before the first install. A typical Linux check after installing the prerequisites is below.

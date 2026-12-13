@@ -32,14 +32,14 @@ describe('fast notes (no model turns)', () => {
       'always use smaller captions', 'captions smaller when I say twenty bucks', 'can the music be quieter?',
       'different music', 'add a picture of my dog', 'cut the part where I say B-flat', 'make it better',
       'captions say Oregon but I said Oregano']) expect(kind(n)).toBeNull();
-    // already at the floor: the AI explains instead of a no-op
+    // At the limit the editor explains locally, without requesting the model.
     p.captions.style = { ...(p.captions.style as any), size: 80 };
-    expect(planFastNote('smaller captions', p)).toBeNull();
+    expect(planFastNote('smaller captions', p)).toMatchObject({ kind: 'unchanged', calls: [] });
     p.music.level = 'quiet';
-    expect(planFastNote('quieter music', p)).toBeNull();
+    expect(planFastNote('quieter music', p)).toMatchObject({ kind: 'unchanged', calls: [] });
   });
 
-  it('"lower case captions" means the letters, so it goes to the AI instead of moving the captions down', async () => {
+  it('"lower case captions" means the letters, so the movement shortcut does not run', async () => {
     const { dir } = await setup();
     expect(planFastNote('make the captions lower case', await loadProject(dir))).toBeNull();
   });

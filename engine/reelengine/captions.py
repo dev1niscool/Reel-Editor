@@ -118,6 +118,17 @@ def _split(word: str):
     return m.groups() if m else ("", word.strip(), "")
 
 
+def _spoken(w):
+    return w.get("_spoken", (w["s"], w["e"]))
+
+
+def _merge_timings(word, following):
+    if "_spoken" in word or "_spoken" in following:
+        word["_spoken"] = (_spoken(word)[0], _spoken(following)[1])
+    word["e"] = following["e"]
+    word["ids"] = word.get("ids", [word.get("id")]) + following.get("ids", [following.get("id")])
+
+
 def digits_for_numbers(words: list) -> list:
     """Numbers on screen are digits: "three" -> "3", "twenty five" -> "25", "64 %" / "64 percent" ->
     "64%", "Number one" -> "Number 1". "one" stays a word unless it is clearly a count (after
@@ -143,8 +154,7 @@ def digits_for_numbers(words: list) -> list:
                 if not l2 and v2 is not None and 0 < v2 < 10:
                     val += v2
                     tail = t2
-                    w["e"] = words[i + 1]["e"]
-                    w["ids"] = w.get("ids", [w.get("id")]) + words[i + 1].get("ids", [words[i + 1].get("id")])
+                    _merge_timings(w, words[i + 1])
                     i += 1
             w["w"] = f"{lead}{val}{tail}"
             core = str(val)
@@ -155,8 +165,7 @@ def digits_for_numbers(words: list) -> list:
                 rest = words[i + 1]["w"].strip()
                 t2 = rest[1:] if rest.startswith("%") else t2
                 w["w"] = f"{lead}{core}%{t2}"
-                w["e"] = words[i + 1]["e"]
-                w["ids"] = w.get("ids", [w.get("id")]) + words[i + 1].get("ids", [words[i + 1].get("id")])
+                _merge_timings(w, words[i + 1])
                 i += 1
         w.setdefault("ids", [w.get("id")])
         out.append(w)
@@ -179,7 +188,7 @@ def normalize_corrections(corrections) -> dict:
     return {"single": single, "spans": spans}
 
 
-def apply_corrections(words: list, corrections: dict, stats: Optional[dict] = None) -> list:
+def apply_corrections(words: list, corrections: dict, stats: Optional[dict] = None, *, timed=False) -> list:
     """Phrase corrections first, then single words, and a word a phrase already produced is never
     corrected again: with "script" -> "TypeScript" AND "type script" -> "TypeScript", the single
     word applied first used to leave "type TypeScript" on screen."""
@@ -202,6 +211,11 @@ def apply_corrections(words: list, corrections: dict, stats: Optional[dict] = No
                     step = (e - s) / max(1, len(dst))
                     repl = [{"s": round(s + step * k, 3), "e": round(s + step * (k + 1), 3),
                              "w": dst[k], "ids": ids, "_fixed": True} for k in range(len(dst))]
+                    # Preserve the existing cue and sidecar clock. A one-for-one
+                    # phrase spelling fix still has exact per-word speech times.
+                    if timed and len(repl) == n:
+                        for original, replacement in zip(words[i:i + n], repl):
+                            replacement["_spoken"] = _spoken(original)
                     if repl and tail and not re.search(_STRIP_TAIL, repl[-1]["w"]):
                         repl[-1]["w"] += tail.group(0)
                     words[i:i + n] = repl
@@ -250,13 +264,17 @@ def split_runs(words: list, max_gap: float = RUN_GAP) -> list:
     return runs
 
 
-def chunk(words: list, max_words: int = MAX_WORDS) -> list:
+def chunk(words: list, max_words: int = MAX_WORDS, *, timed: bool = False) -> list:
     cues, cur = [], []
 
     def flush():
         if cur:
             cues.append({"s": cur[0]["s"], "e": cur[-1]["e"], "words": [w["w"] for w in cur],
                          "ids": [x for w in cur for x in w.get("ids", [w.get("id")]) if x]})
+            if timed:
+                # Record occurrences after corrections and numeric merges, before
+                # hold() lengthens a cue. Repeated clips can share every word ID.
+                cues[-1]["timings"] = [_spoken(w) for w in cur]
             cur.clear()
 
     i = 0
@@ -304,10 +322,13 @@ def apply_case(text: str, case: str) -> str:
     return text
 
 
+_CUE_LEAD = re.compile(r'^[(\[{"¿¡]+')
+_CUE_TAIL = re.compile(r'[.,!?;:)\]}"…]+$')
+
+
 def cue_text(words: list, case: str) -> str:
     text = " ".join(words).strip()
-    text = re.sub(r"^[(\[{\"¿¡]+", "", text)
-    text = re.sub(r"[.,!?;:)\]}\"…]+$", "", text)
+    text = _CUE_TAIL.sub("", _CUE_LEAD.sub("", text))
     return apply_case(text, case)
 
 
@@ -449,6 +470,13 @@ def ass_escape(text: str) -> str:
     return text.replace("\\", "\\\\").replace("{", "(").replace("}", ")")
 
 
+def _highlight(style: dict):
+    value = style.get("highlightColor")
+    if isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+        return ass_color(value)
+    return None
+
+
 def build_cues(words_out: list, cap: dict, hidden_ids: Optional[set] = None, stats=None,
                window: Optional[tuple] = None) -> list:
     """Correct on the edited timeline before clipping, including a phrase on a window edge."""
@@ -459,16 +487,20 @@ def build_cues(words_out: list, cap: dict, hidden_ids: Optional[set] = None, sta
     words = [{"s": w["s"], "e": w["e"], "w": w["w"], "id": w["id"]} for w in words_out
              if not hidden_ids or w["id"] not in hidden_ids]
     words = stitch_numbers(words)
-    words = apply_corrections(words, normalize_corrections(cap.get("corrections")), stats)
+    timed = _highlight(style) is not None
+    words = apply_corrections(words, normalize_corrections(cap.get("corrections")), stats, timed=timed)
     if cap.get("digits", True):
         words = digits_for_numbers(words)
     if window:
         a, b = window
         words = [dict(w, s=max(w["s"], a) - a, e=min(w["e"], b) - a) for w in words
                  if w["e"] > a and w["s"] < b]
+        for w in words:
+            if "_spoken" in w:
+                w["_spoken"] = tuple(min(b, max(a, t)) - a for t in w["_spoken"])
     cues = []
     for run in split_runs(words):
-        cues.extend(hold(chunk(run, max_words)))
+        cues.extend(hold(chunk(run, max_words, timed=timed)))
     case = style.get("case") or "upper"
     for c in cues:
         c["t"] = cue_text(c["words"], case)
@@ -492,6 +524,8 @@ def timeline_cues(tl, cap: dict, window: Optional[tuple] = None, stats=None,
             if start <= round(prev["s"] * 1000):
                 # A recognizer can give consecutive words the same timestamp.
                 prev["words"].extend(cue["words"])
+                if "timings" in cue:
+                    prev["timings"].extend(cue["timings"])
                 prev["ids"].extend(cue["ids"])
                 prev["t"] += " " + cue["t"]
                 prev["e"] = max(prev["e"], end / 1000)
@@ -545,6 +579,72 @@ def cue_position(c: dict, pos_y: float, spans) -> float:
     return pos_y
 
 
+def _motion_tags(cue: dict, pop: bool) -> str:
+    """Scale toward the measured box, never beyond it. Stay centered on \\pos."""
+    span = (round(cue["e"] * 100) - round(cue["s"] * 100)) * 10
+    if not pop or span <= 0:
+        return ""
+    return rf"\fscx94\fscy94\t(0,{min(span, 140)},0.6,\fscx100\fscy100)"
+
+
+def _word_tags(cue: dict, base: str, highlight: str) -> list:
+    """Inline foreground changes in one Dialogue, so the line never re-fades or moves.
+
+    ASS starts events on a centisecond clock but \\t uses relative milliseconds.
+    Compensate for the rounded event start, including in clipped window renders.
+    """
+    start = round(cue["s"] * 100) * 10
+    end = round(cue["e"] * 100) * 10
+    # The style carries alpha. A color override changes only the BGR channels.
+    plain = rf"\1c&H{base[-6:]}&"
+    active = rf"\1c&H{highlight[-6:]}&"
+    timings = cue["timings"]
+    # Some recognizers timestamp commas independently at the same instant
+    # as a word. They should follow the word, never preempt it.
+    spoken = [i for i, word in enumerate(cue["words"]) if re.search(r"\w", word)]
+    tags = ["{" + plain + "}"] * len(timings)
+    for n, index in enumerate(spoken):
+        a, b = timings[index]
+        following = spoken[n + 1] if n + 1 < len(spoken) else len(timings)
+        if following < len(timings):
+            b = min(b, timings[following][0])
+        on = max(0, round(a * 1000) - start)
+        off = min(end, round(b * 1000)) - start
+        tag = plain
+        if off > on:
+            tag = active if not on else plain + rf"\t({on - 1},{on},{active})"
+            if off < end - start:
+                tag += rf"\t({off - 1},{off},{plain})"
+        for i in range(index if n else 0, following):
+            tags[i] = "{" + tag + "}"
+    return tags
+
+
+def _event_text(cue: dict, lines: list, base: str, highlight: Optional[str]) -> str:
+    if not highlight or not cue.get("timings"):
+        return r"\N".join(ass_escape(line) for line in lines)
+    # Map displayed words by position, never a string search: two identical
+    # words in one line may be spoken at very different moments. Preserve the
+    # exact whitespace, punctuation, case and forced breaks chosen by fit().
+    tags = _word_tags(cue, base, highlight)
+    parts = []
+    for index, word in enumerate(cue["words"]):
+        raw = _CTRL.sub(" ", word).strip()
+        if index == 0:
+            raw = _CUE_LEAD.sub("", raw)
+        if index == len(tags) - 1:
+            raw = _CUE_TAIL.sub("", raw)
+        parts.extend([tags[index]] * len(raw.split()))
+    if len(parts) != sum(len(line.split()) for line in lines):
+        return r"\N".join(ass_escape(line) for line in lines)
+    overrides = iter(parts)
+
+    def paint(match):
+        return next(overrides) + ass_escape(match[0])
+
+    return r"\N".join(re.sub(r"\S+", paint, _CTRL.sub(" ", line)) for line in lines)
+
+
 def render_ass(cues: list, cap: dict, width: int, height: int, position_spans=None) -> tuple:
     """(ass text, cue report, warnings). position_spans: [(t0, t1, fraction of height)] overrides."""
     style = cap.get("style") or {}
@@ -554,6 +654,8 @@ def render_ass(cues: list, cap: dict, width: int, height: int, position_spans=No
     shadow = float(style.get("shadow") if style.get("shadow") is not None else 0)
     pos_y = float(style.get("position") or DEFAULT_POSITION)
     color = ass_color(style.get("color") or "#FFFFFF")
+    highlight = _highlight(style)
+    pop = style.get("pop") is True
     ocolor = ass_color(style.get("outlineColor") or "#000000")
     # "box": the words sit on a solid box (libass BorderStyle 3 draws it in the outline colour and
     # the outline width is its padding). Otherwise a plain solid outline.
@@ -593,10 +695,12 @@ def render_ass(cues: list, cap: dict, width: int, height: int, position_spans=No
     report = []
     for c in cues:
         cx, cy = width / 2.0, height * cue_position(c, pos_y, position_spans)
-        fs, text_lines = fit(c["t"], base, safe_w, outline, meas)
-        text = "\\N".join(ass_escape(t) for t in text_lines)
+        # Measure the same single-line control characters that ass_escape prints.
+        fs, text_lines = fit(_CTRL.sub(" ", c["t"]), base, safe_w, outline, meas)
+        text = _event_text(c, text_lines, color, highlight)
+        motion = _motion_tags(c, pop)
         lines.append(f"Dialogue: 0,{ts(c['s'])},{ts(c['e'])},Cap,,0,0,0,,"
-                     f"{{\\an5\\pos({cx:.0f},{cy:.0f})\\fs{fs}{FADE}}}{text}")
+                     f"{{\\an5\\pos({cx:.0f},{cy:.0f})\\fs{fs}{FADE}{motion}}}{text}")
         wpx = max(meas.width(t, fs, outline) for t in text_lines)
         hpx = fs * len(text_lines) + 2 * outline
         report.append({"s": round(c["s"], 3), "e": round(c["e"], 3), "text": c["t"], "size": fs,

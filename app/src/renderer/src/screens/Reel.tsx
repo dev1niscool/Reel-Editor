@@ -9,7 +9,8 @@ import { ExportDialog } from '../components/ExportDialog'
 import { Timeline } from '../components/Timeline'
 import { Transcript } from '../components/Transcript'
 import { Icon, type IconName } from '../components/icons'
-import { PhonePlayer, type SubtitleLook } from '../components/Player'
+import { PhonePlayer } from '../components/Player'
+import { rawFrame, type CaptionPreview } from '../components/captionPreview'
 import { EXPORT_EVENT } from '../components/Palette'
 import { NOTE_DROP_DONE, useChatGPT, useNotify } from '../App'
 import { ShowMeHow, type Tab } from './ShowMeHow'
@@ -73,7 +74,7 @@ export function Reel({ slug, go, fresh }: { slug: string; go: Go; fresh?: boolea
   const [holding, setHolding] = useState(false)
   const noteBox = useRef<HTMLTextAreaElement>(null)
   // Live subtitle preview from the drawer's Subtitles tab.
-  const [preview, setPreview] = useState<{ look: SubtitleLook; text: string; at: number } | null>(null)
+  const [preview, setPreview] = useState<CaptionPreview | null>(null)
   const chatEnd = useRef<HTMLDivElement>(null)
   // pictures, GIFs and clips on the note being written (components/NoteAttachments.tsx)
   const att = useNoteAttachments(slug, notify)
@@ -300,7 +301,10 @@ export function Reel({ slug, go, fresh }: { slug: string; go: Go; fresh?: boolea
   }
   const format = d.project.format
   const fps = format?.fps ?? 30
-  const captionSample = drawer === 'captions' && preview
+  const captionSample = drawer === 'captions' ? preview : null
+  const original = captionSample
+    ? rawFrame(captionSample.source, d.project.sources?.[0]?.id, d.sourceVideo, d.sourceVideos)
+    : d.sourceVideo
   const phoneDisabled = !!drawer || !version || !!job || sending
   return (
     <div className={`page reel-page${fresh ? ' fresh' : ''}`}>
@@ -364,10 +368,10 @@ export function Reel({ slug, go, fresh }: { slug: string; go: Go; fresh?: boolea
             <PhonePlayer
               key={playback ?? 'none'} src={playback} poster={version?.cover}
               autoPlayMuted={!!changePreview || (fresh && current)}
-              subtitle={captionSample && captionSample.text ? captionSample : null} still={captionSample ? d.sourceVideo : null} stillAt={captionSample ? captionSample.at : undefined}
-              stillMirrored={d.project.sources?.[0]?.mirror === true}
+              subtitle={captionSample} still={captionSample ? original : null} stillAt={captionSample?.at}
+              stillMirrored={captionSample?.mirrored}
               instagram={igOverlay} safeArea={safe} caption={d.project.post?.caption}
-              original={d.sourceVideo} holdingOriginal={holding} originalAt={originalAt}
+              original={original} holdingOriginal={holding} originalAt={captionSample ? () => captionSample.at : originalAt}
               onVideo={setVideo} dragFile={version && !version.draft && !changePreview ? version.videoPath : null}
             />
             {changePreview && <span className="stage-label" data-testid="change-preview">Draft preview</span>}
@@ -382,12 +386,12 @@ export function Reel({ slug, go, fresh }: { slug: string; go: Go; fresh?: boolea
             }} title="Preview where Instagram controls may cover the video" data-testid="ig-toggle">
               <Icon name="instagram" size={15} /> Instagram
             </button>
-            {d.sourceVideo && (
+            {original && (
               <button className="tool" aria-pressed={holding} onPointerDown={() => setHolding(true)}
                 onPointerUp={() => setHolding(false)} onPointerLeave={() => setHolding(false)}
                 onPointerCancel={() => setHolding(false)} onBlur={() => setHolding(false)}
                 onKeyDown={(e) => (e.key === ' ' || e.key === 'Enter') && setHolding(true)}
-                onKeyUp={() => setHolding(false)} title="Hold to play the unedited first take" data-testid="hold-original">
+                onKeyUp={() => setHolding(false)} title={captionSample ? 'Hold to play this take' : 'Hold to play the unedited first take'} data-testid="hold-original">
                 <Icon name="compare" size={15} /> Hold original
               </button>
             )}
@@ -395,7 +399,7 @@ export function Reel({ slug, go, fresh }: { slug: string; go: Go; fresh?: boolea
         </div>
         {drawer ? (
           <ShowMeHow
-            d={d} initialTab={drawer} version={version ?? null}
+            d={d} initialTab={drawer} version={version ?? null} video={video}
             onClose={() => { setDrawer(null); setPreview(null) }}
             onChanged={() => load()}
             onRerender={(change, label) => rerender(change, label ?? CHANGE_LABEL[drawer])}

@@ -1,7 +1,4 @@
-"""`attach`: pictures, GIFs and short clips attached to a note (0.1.2 F2).
-
-Every fixture is generated here (Pillow / ffmpeg); no binary fixture is committed."""
-import importlib.util
+"""Attach pictures, GIFs and short clips to an edit note."""
 import io
 import json
 import shutil
@@ -240,22 +237,9 @@ def test_read_sidecar_refuses_non_attachments(proj):
     assert attach.read_sidecar(proj, "media/attach-x.png") is None
 
 
-HEIC_ENCODE = """
-import sys
-from PIL import Image
-import pillow_heif
-pillow_heif.from_pillow(Image.new("RGB", (64, 48), (200, 30, 40))).save(sys.argv[1], quality=90)
-"""
-
-
-@pytest.mark.skipif(importlib.util.find_spec("pi_heif") is None and importlib.util.find_spec("pillow_heif") is None,
-                    reason="neither pi-heif nor pillow-heif installed")
-def test_heic_becomes_png(proj, src):
-    if importlib.util.find_spec("pillow_heif") is None:
-        pytest.skip("no HEIC encoder to make a sample")
-    import sys
+def test_heic_becomes_png(proj, src, heic_sample):
     f = src / "IMG_0001.HEIC"
-    subprocess.run([sys.executable, "-c", HEIC_ENCODE, str(f)], check=True)
+    f.write_bytes(heic_sample)
     code, ev = _attach(proj, f)
     assert code == 0, ev
     asset = _check_record(proj, ev["result"], "image")

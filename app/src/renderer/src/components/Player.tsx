@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { clock } from '../../../shared/progress'
 import { Icon } from './icons'
 import { reel } from '../api'
+import { CAPTION_EM, ENGINE_WIDTH, fitCaption, spokenAt, type CaptionPreview, type SubtitleLook } from './captionPreview'
 
 /**
  * While our own reel is being dragged out, the window must not treat it as a new video dropped in.
@@ -23,54 +24,92 @@ export function seekStill(video: HTMLVideoElement, at = .5) {
   if (Number.isFinite(video.duration)) video.currentTime = Math.max(0, Math.min(at, video.duration - 1 / 30))
 }
 
-/** The subtitle look, in the engine's own units (1080 x 1920 frame). */
-export interface SubtitleLook {
-  size: number
-  position: number
-  color: string
-  outlineColor: string
-  outline: number
-  box: boolean
-  upper: boolean
-}
-
-export const ENGINE_WIDTH = 1080
 const BOX_PAD = 18 // engine captions.BOX_PAD
 
-export function lookFromStyle(st: Record<string, unknown> | undefined): SubtitleLook {
-  const s = st ?? {}
-  return {
-    size: Number(s.size ?? 105),
-    position: Number(s.position ?? 0.75),
-    color: String(s.color ?? '#FFFFFF'),
-    outlineColor: String(s.outlineColor ?? '#000000'),
-    outline: Number(s.outline ?? 8),
-    box: !!s.box,
-    upper: (s.case ?? 'upper') === 'upper'
-  }
-}
-
-/** The engine's subtitle look drawn in CSS at the size of `width` (the preview's width in px). */
-export function SubtitleSample({ look, text, width, testid }: { look: SubtitleLook; text: string; width: number; testid?: string }) {
+function captionStyle(look: SubtitleLook, width: number): React.CSSProperties {
   const k = width / ENGINE_WIDTH
-  const fontSize = look.size * k
   const outline = look.outline > 0 ? Math.max(.6, look.outline * k) : 0
-  const style: React.CSSProperties = {
-    top: `${look.position * 100}%`,
-    fontSize,
-    color: look.color,
-    textTransform: look.upper ? 'uppercase' : 'none'
-  }
+  const style: React.CSSProperties = { top: `${look.position * 100}%`, fontSize: look.size * k, color: look.color }
   if (look.box) {
     const pad = Math.max(look.outline, BOX_PAD) * k
-    Object.assign(style, { background: look.outlineColor, padding: `${pad * 0.35}px ${pad}px` })
+    Object.assign(style, { background: look.outlineColor, padding: `${pad * .35}px ${pad}px` })
   } else {
     // Stroke is centred on the glyph edge, so twice the engine's outline, painted under the fill.
     Object.assign(style, { WebkitTextStroke: `${outline * 2}px ${look.outlineColor}`, paintOrder: 'stroke fill' })
   }
+  return style
+}
+
+/** The three preset thumbnails stay still while the effect plays in the viewer. */
+export function SubtitleSample({ look, text, width }: { look: SubtitleLook; text: string; width: number }) {
+  return <div className="sub-sample" style={captionStyle(look, width)} aria-hidden>{text}</div>
+}
+
+const FACE = '"Reel Subtitles"'
+
+function CaptionOverlay({ preview, width }: { preview: CaptionPreview; width: number }) {
+  const { words, look, text, replay, reduced } = preview
+  const [active, setActive] = useState(0)
+  const el = useRef<HTMLDivElement>(null)
+  const [ready, setReady] = useState(() => document.fonts.check('600 16px ' + FACE))
+  const outline = look.box ? Math.max(look.outline, BOX_PAD) : look.outline
+
+  useEffect(() => {
+    if (!ready) void document.fonts.load('600 16px ' + FACE).then(() => setReady(true)).catch(() => {})
+  }, [ready])
+  const fit = useMemo(() => {
+    const ctx = document.createElement('canvas').getContext('2d')
+    if (!ctx) return { size: look.size, split: -1 }
+    ctx.font = '600 ' + look.size * CAPTION_EM + 'px ' + FACE
+    return fitCaption(text, look.size, outline, (line) => ctx.measureText(line).width)
+  }, [text, look.size, outline, ready])
+
+  // Play the whole cue once on request, then return to the word under the playhead.
+  const highlight = !!look.highlightColor
+  const first = preview.focus
+  useLayoutEffect(() => {
+    setActive(first)
+    if (!replay || reduced || !highlight || words.length < 2) return
+    const start = performance.now()
+    const last = words.length - 1
+    let frame: number
+    const tick = (now: number) => {
+      const elapsed = (now - start) / 1000
+      if (elapsed >= words[last].e) { setActive(first); return }
+      setActive(spokenAt(words, Math.max(0, elapsed)))
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [replay, reduced, highlight, words, first])
+
+  useLayoutEffect(() => {
+    if (!el.current || !look.pop || reduced || !replay) return
+    // The exported ASS entrance scales the complete cue from its center, with exponent .6.
+    const duration = Math.max(1, Math.min(140, words[words.length - 1].e * 1000))
+    const anim = el.current.animate(Array.from({ length: 15 }, (_, i) => ({
+      transform: 'translate(-50%, -50%) scale(' + (.94 + .06 * Math.pow(i / 14, .6)) + ')',
+      opacity: Math.min(1, duration * i / 14 / 60)
+    })), { duration })
+    return () => anim.cancel()
+  }, [look.pop, reduced, replay, words])
+
+  const style = captionStyle(look, width)
+  const k = width / ENGINE_WIDTH
+  style.fontSize = fit.size * CAPTION_EM * k
+  style.lineHeight = fit.size * k + 'px'
+  const current = reduced ? first : active
   return (
-    <div className="sub-sample" style={style} data-testid={testid} aria-hidden>
-      {text}
+    <div ref={el} className="sub-sample cue" style={style} data-testid="sub-preview" data-pop={look.pop} aria-hidden>
+      {words.map((word, i) => {
+        const on = highlight && current === i
+        return (
+          <span key={i}>
+            {i === fit.split ? <br /> : i > 0 ? ' ' : null}
+            <span data-testid={on ? 'caption-active-word' : undefined} style={on ? { color: look.highlightColor! } : undefined}>{word.w}</span>
+          </span>
+        )
+      })}
     </div>
   )
 }
@@ -124,7 +163,7 @@ export function PhonePlayer({
   /** First arrival after Working: start playing, muted, with a "Tap for sound" chip. */
   autoPlayMuted?: boolean
   /** Live preview of the subtitle style (the drawer). */
-  subtitle?: { look: SubtitleLook; text: string } | null
+  subtitle?: CaptionPreview | null
   /** Faint Instagram buttons + caption area over the video. */
   instagram?: boolean
   caption?: string
@@ -153,6 +192,8 @@ export function PhonePlayer({
   const raw = useRef<HTMLVideoElement>(null)
   const frame = useRef<HTMLVideoElement>(null)
   const width = useWidth(screenRef)
+  const inPreview = !!subtitle
+  const [unavailable, setUnavailable] = useState<string | null>(null)
   const [playing, setPlaying] = useState(false)
   const [muted, setMuted] = useState(!!autoPlayMuted)
   const [t, setT] = useState(0)
@@ -164,18 +205,19 @@ export function PhonePlayer({
     onVideo?.(video.current)
     return () => onVideo?.(null)
   }, [onVideo, src])
-  useEffect(() => {
-    if (!still) return
+  useEffect(() => setUnavailable(null), [still])
+  useLayoutEffect(() => {
+    if (!inPreview) return
     video.current?.pause()
     if (frame.current) seekStill(frame.current, stillAt)
-  }, [still, stillAt])
+  }, [inPreview, still, stillAt])
 
   const toggle = useCallback(() => {
     const v = video.current
-    if (!v || still || holdingOriginal) return
+    if (!v || inPreview || holdingOriginal) return
     if (v.paused) void v.play().catch(() => {})
     else v.pause()
-  }, [still, holdingOriginal])
+  }, [inPreview, holdingOriginal])
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -265,15 +307,20 @@ export function PhonePlayer({
                 data-testid="original-video"
               />
             )}
-            {still && !holdingOriginal && (
-              <video className={`raw-video on${stillMirrored ? ' mirrored' : ''}`} ref={frame} key={still} src={still} preload="auto"
-                onLoadedMetadata={(e) => seekStill(e.currentTarget, stillAt)} muted playsInline disablePictureInPicture aria-hidden data-testid="caption-frame" />
-            )}
+            {inPreview && !holdingOriginal && (still && unavailable !== still ? (
+              <video className={`raw-video on caption-frame${stillMirrored ? ' mirrored' : ''}`} ref={frame} key={still} src={still} preload="auto"
+                onError={() => setUnavailable(still)} onLoadedMetadata={(e) => seekStill(e.currentTarget, stillAt)}
+                muted playsInline disablePictureInPicture aria-hidden data-testid="caption-frame" />
+            ) : (
+              <div className="caption-fallback" data-testid="caption-fallback">
+                <Icon name="image" size={22} /> Source frame unavailable
+              </div>
+            ))}
             {holdingOriginal && <div className="phone-tag">Original</div>}
-            {subtitle && !holdingOriginal && <SubtitleSample look={subtitle.look} text={subtitle.text} width={width} testid="sub-preview" />}
+            {subtitle?.text && !holdingOriginal && <CaptionOverlay preview={subtitle} width={width} />}
             {instagram && !holdingOriginal && <InstagramOverlay caption={caption} />}
             {safeArea && !holdingOriginal && <div aria-hidden className="safe-area" data-testid="safe-area" />}
-            {!playing && !holdingOriginal && !still && (!onVideo || !started) && (
+            {!playing && !holdingOriginal && !inPreview && (!onVideo || !started) && (
               <button className="big-play" onClick={toggle} aria-label="Play" data-testid="play">
                 <Icon name="play" size={30} stroke={1.5} />
               </button>

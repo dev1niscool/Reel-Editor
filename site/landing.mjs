@@ -133,20 +133,33 @@ function updateControls(clip) {
   icon(button,playing ? 'pause' : 'play')
   if (clip === trailer) hit.setAttribute('aria-label',name)
 }
+// With preload="none", assigning a time alone leaves a paused video waiting for play.
+// Ask for the video only after a visitor moves the playhead. Repeated seeks share one request.
+function seekTo(clip, at) {
+  if (clip.readyState === 0 && clip.preload === 'none') {
+    clip.preload = 'auto'
+    if (clip.networkState !== clip.NETWORK_LOADING) clip.load()
+  }
+  clip.currentTime = Math.min(duration - .01,clipPosition(at))
+}
+function trailerError() {
+  if (playingScore === trailer) stopScore()
+  resetCover()
+  error.hidden = false
+  error.textContent = 'Sample unavailable. Reload the page to try again.'
+}
+trailer.addEventListener('error', trailerError)
 function begin(clip, at) {
   stopOthers(clip)
-  if (typeof at === 'number') clip.currentTime = clipPosition(at)
+  if (typeof at === 'number') seekTo(clip, at)
   else if (clip.ended || clip.currentTime >= duration - .01) clip.currentTime = 0
   if (clip === trailer) showFrame()
   startScore(clip)
   clip.play().catch(reason => {
     if (reason.name === 'AbortError') return
     if (clip === playingScore) stopScore()
-    if (clip === trailer) {
-      resetCover()
-      error.hidden = false
-      error.textContent = 'Sample unavailable. Reload the page to try again.'
-    } else {
+    if (clip === trailer) trailerError()
+    else {
       $('.mobile-explanation').textContent = 'Video preview unavailable. Reload to try again.'
       $('.mobile-explanation').classList.add('error')
     }
@@ -166,7 +179,7 @@ for (const button of $$('[data-jump]')) button.addEventListener('click', () => b
 seek.addEventListener('input', () => {
   showFrame()
   const t = Number(seek.value)
-  trailer.currentTime = t
+  seekTo(trailer,t)
   position(t)
 })
 trailer.addEventListener('ended', resetCover)

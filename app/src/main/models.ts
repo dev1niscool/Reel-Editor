@@ -47,6 +47,11 @@ function available(name: ManifestName): boolean {
   return modelInstalled(join(modelsDir(), name), Object.keys(speechModels[name].files))
 }
 
+/** Include inactive models too. Switching a selection never uninstalls an earlier model. */
+export function installedSpeechModels() {
+  return (Object.keys(speechModels) as ManifestName[]).filter(available).map(metadata)
+}
+
 export function createModelManager(
   runEngine: RunEngine, onChange: (s: ModelStatus) => void, editing = () => false,
   prepare?: (signal: AbortSignal) => Promise<void>

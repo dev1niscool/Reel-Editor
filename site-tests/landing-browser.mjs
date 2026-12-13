@@ -57,6 +57,20 @@ await withSite(async (browser, base) => {
       assert.equal(await get('.primary-nav').isVisible(),false)
       await page.evaluate(() => scrollTo({top:0,behavior:'instant'}))
     }
+    if (width === 820 || width === 320) {
+      // A range input may be used before the visitor ever presses play.
+      await get('#seek').focus()
+      await page.keyboard.press('End')
+      await page.keyboard.press('Home')
+      await page.keyboard.press('ArrowRight')
+      const time = Number(await get('#seek').inputValue())
+      assert.ok(time > 0 && time < 1)
+      await page.waitForFunction(t => {
+        const v = document.querySelector('#trailer')
+        return v.paused && !v.seeking && v.readyState >= 2 && Math.abs(v.currentTime - t) < .01
+      },time,{timeout:6000})
+      assert.ok(![...requests].some(name=>name.endsWith('.mp3')))
+    }
     if (width === 1440 || width === 390) {
       await get('.audio').click()
       assert.equal(await get('#trailer').evaluate(video => video.muted),true)

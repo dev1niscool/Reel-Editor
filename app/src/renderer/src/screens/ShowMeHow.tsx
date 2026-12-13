@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { LibraryFile, ProjectDetail, ProjectJson, VersionInfo } from '../../../shared/api'
-import { rangesKeepingOrder } from '../../../shared/cut'
+import { keptIds, rangesKeepingOrder } from '../../../shared/cut'
 import { describeChange } from '../../../shared/describe'
 import { reel, userMessage } from '../api'
 import { useNotify } from '../App'
 import { Confirm, IS_MAC, MOD, Spinner } from '../components/ui'
 import { Icon } from '../components/icons'
-import type { SubtitleLook } from '../components/Player'
+import type { CaptionPreview } from '../components/captionPreview'
 import { CutPanel } from '../components/CutPanel'
 import { CaptionsPanel } from '../components/CaptionsPanel'
 import { MusicPanel, VisualsPanel } from '../components/MediaPanels'
@@ -20,19 +20,19 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'broll', label: 'Visuals' }, { key: 'cover', label: 'Cover' }, { key: 'post', label: 'Post text' }
 ]
 
-type Preview = { look: SubtitleLook; text: string; at: number }
 type Props = {
   d: ProjectDetail
   version: VersionInfo | null
+  video: HTMLVideoElement | null
   initialTab: Tab
   onClose: () => void
   onChanged: () => Promise<void>
   onRerender: (change: string, label?: string) => Promise<void>
-  onPreview: (p: Preview | null) => void
+  onPreview: (p: CaptionPreview | null) => void
   onTab: (t: Tab) => void
 }
 
-export function ShowMeHow({ d, version, initialTab: tab, onClose, onChanged, onRerender, onPreview, onTab }: Props) {
+export function ShowMeHow({ d, version, video, initialTab: tab, onClose, onChanged, onRerender, onPreview, onTab }: Props) {
   const notify = useNotify()
   const [history, dispatch] = useReducer(editHistory, d.keptIds, startHistory)
   const [saving, setSaving] = useState(false)
@@ -48,6 +48,12 @@ export function ShowMeHow({ d, version, initialTab: tab, onClose, onChanged, onR
   const dirty = cutDirty || Object.keys(patch).some((k) => JSON.stringify(patch[k]) !== JSON.stringify(d.project[k]))
   const onlyPost = Object.keys(patch).every((k) => k === 'post') && !cutDirty
   const words = useMemo(() => d.words.filter((word) => kept.has(word.id)), [d.words, kept])
+  const output = version?.n === d.version ? version.words : undefined
+  const captionOrder = useMemo(() => {
+    if (cutDirty) return keptIds(d.words, rangesKeepingOrder(d.words, d.project.cut?.keep, kept))
+    if (!output?.length && d.keptIds.length) return d.keptIds
+    return undefined
+  }, [cutDirty, d, kept, output])
   const isHidden = (anchor: { from: string; to: string }) => {
     const a = d.words.findIndex((word) => word.id === anchor.from)
     const b = d.words.findIndex((word) => word.id === anchor.to)
@@ -162,7 +168,8 @@ export function ShowMeHow({ d, version, initialTab: tab, onClose, onChanged, onR
       <div className="drawer-body" ref={body} id="controls" role="tabpanel" aria-labelledby={'tab-' + tab} inert={saving}>
         {tab === 'cut' && <CutPanel words={d.words} kept={kept} project={p} update={set}
           keep={(ids) => dispatch({ type: 'cut', kept: ids })} warning={warning} />}
-        {tab === 'captions' && <CaptionsPanel captions={p.captions} words={words} source={d.project.sources?.[0]?.id}
+        {tab === 'captions' && <CaptionsPanel captions={p.captions} words={d.words} sources={p.sources}
+          output={output} order={captionOrder} video={video}
           change={(v, field) => set('captions', v, field)} onPreview={onPreview} />}
         {tab === 'music' && <MusicPanel music={p.music} change={(v) => set('music', v)} select={chooseMusic} />}
         {tab === 'broll' && <VisualsPanel d={d} list={p.broll ?? []} words={words} hidden={hidden} change={(v) => set('broll', v)} />}

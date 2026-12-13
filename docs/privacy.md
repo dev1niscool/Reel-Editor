@@ -44,6 +44,8 @@ Source pages, Instagram and cloud drives open in your usual browser and may use 
 
 App data normally lives in `%APPDATA%\Reel Editor` on Windows, `~/Library/Application Support/Reel Editor` on macOS or `~/.config/Reel Editor` on Linux (`$XDG_CONFIG_HOME/Reel Editor` if configured). It includes `settings.json`, `updates.json`, local timing history, caches, `models/`, and, if used, `tools/codex/`, `ai/ai-settings.json` and the private sign-in folder `ai/codex/`. Keep this folder private. **Settings → Software & sources → Installed components** lists software sources and locations.
 
+Speech models from [the pinned Hugging Face revisions](../engine/reelengine/models/speech-models.json) go under `models/<model-name>/` in app data. Changing models leaves previous downloads in place. The optional [official Codex binary](../app/src/main/codex-release.json) goes under `tools/codex/0.177.4/` as `codex.exe` on Windows or `codex` on macOS and Linux. These installs are private to Reel Editor. The [Windows prerequisite guide](../packaging/README.md#download-and-verify) describes the separate Microsoft installer and system paths.
+
 Codex and music imports use temporary folders that the app tries to remove after each task. Interrupted jobs may leave files behind. Paused speech downloads keep partial files for resuming.
 
 Deleting a project sends it to the system trash. Check originals, library copies, exports, old folders and backups separately. Uninstalling can leave documents and app data behind. Sign out before removing app data. Back up anything you want to keep and quit the app before deleting files.

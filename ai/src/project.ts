@@ -19,6 +19,7 @@ export interface Transcript { words: Word[]; language?: string; [k: string]: unk
 
 export interface CaptionStyle {
   preset?: string; font?: string; size?: number; maxWords?: number;
+  highlightColor?: string | null; pop?: boolean;
   case?: 'upper' | 'lower' | 'sentence' | 'as-is' | string; color?: string; outline?: number; outlineColor?: string; shadow?: number; box?: boolean; position?: number;
   [k: string]: unknown;
 }
@@ -131,6 +132,11 @@ export function validateProject(p: unknown, transcript?: Transcript): string[] {
   if (!q.cut || !Array.isArray(q.cut.keep)) out.push('cut.keep must be an array');
   else if (!isNum(q.cut.gapCap) || q.cut.gapCap < 0) out.push('cut.gapCap must be a number >= 0');
   if (!q.captions || typeof q.captions.enabled !== 'boolean') out.push('captions.enabled must be a boolean');
+  const style = q.captions?.style;
+  if (style?.highlightColor != null && (typeof style.highlightColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(style.highlightColor))) {
+    out.push('captions.style.highlightColor must be a #RRGGBB color or null');
+  }
+  if (style?.pop !== undefined && typeof style.pop !== 'boolean') out.push('captions.style.pop must be a boolean');
   if (!q.music || typeof q.music.enabled !== 'boolean') out.push('music.enabled must be a boolean');
   if (!Array.isArray(q.broll)) out.push('broll must be an array');
   if (!Array.isArray(q.zooms)) out.push('zooms must be an array');

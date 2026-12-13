@@ -60,6 +60,22 @@ describe('version messages', () => {
     expect(describeChange(p, { captions: { enabled: true, style: { size: 105, position: 0.66 } } })).toBe('subtitles moved up')
   })
 
+  it('distinguishes custom colors, animated words and soundtrack timing', () => {
+    const p = base()
+    const captions = (style: Record<string, unknown>) => ({ captions: { enabled:true, style } })
+    expect(describeChange(p, captions({color:'#ff93ce'}))).toBe('pink subtitles')
+    expect(describeChange(p, captions({color:'#0164b2'}))).toBe('custom subtitle color')
+    expect(describeChange(p, captions({color:'#FFD54A'}))).toBe('yellow subtitles')
+    const motion = captions({ highlightColor:'#FFD45A', pop:true })
+    expect(describeChange(p, motion)).toBe('highlighted spoken words in yellow, pop-in captions')
+    expect(describeChange(base(motion), captions({pop:false}))).toBe('word highlighting off, pop-in off')
+    expect(describeChange(p, captions({case:'lower', maxWords:1}))).toBe('lowercase captions, one word at a time')
+    const music = {...p.music!, loop:true, startAt:6.27}
+    expect(describeChange(p, {music})).toBe('music starts at 6.27s, looped music')
+    expect(describeChange(base({music}), {music:p.music})).toBe('music starts at the beginning, music loop off')
+    expect(describeChange(p, {music:{...p.music!, startAt:0, loop:false}})).toEqual('')
+  })
+
   it('describes cuts, music, pictures and the cover', () => {
     const p = base()
     expect(describeChange(p, {}, 2)).toBe('brought back 2 words')

@@ -7,7 +7,16 @@ type Style = Record<string, unknown>
 
 const size = (s: Style): number => Number(s.size ?? 105)
 const pos = (s: Style): number => Number(s.position ?? 0.75)
-const look = (s: Style): string => (s.box ? 'box' : String(s.color ?? '#FFFFFF').toUpperCase() === '#FFFFFF' ? 'white' : 'yellow')
+// Keep recognized command and swatch colors human-readable. The custom color picker
+// can supply millions of other values that must never be labelled as a preset.
+const colors = new Map([
+  ['#FFFFFF','white'], ['#FFD60A','yellow'], ['#FFD54A','yellow'], ['#FFD45A','yellow'],
+  ['#FFFF00','yellow'], ['#FF9C41','orange'], ['#FF93CE','pink'], ['#FF694C','coral'],
+  ['#FF5252','red'], ['#6DE59B','green'], ['#63EAC7','mint'], ['#67EAF7','cyan'],
+  ['#6BB5FF','blue'], ['#BB9AFF','purple'], ['#000000','black']
+])
+const hex = (value: unknown): string => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value.toUpperCase() : ''
+const look = (s: Style) => s.box ? 'box' : hex(s.color) || '#FFFFFF'
 const name = (p: string | null | undefined): string =>
   (p ?? '').split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() ?? ''
 
@@ -21,9 +30,24 @@ function subtitles(before: ProjectJson['captions'], after: ProjectJson['captions
   if (size(b) > size(a)) words.push('bigger')
   if (size(b) < size(a)) words.push('smaller')
   const lb = look(b)
-  if (lb !== look(a)) words.push(lb === 'box' ? 'boxed' : lb)
+  const color = lb === 'box' ? 'boxed' : colors.get(lb)
+  if (lb !== look(a) && color) words.push(color)
   const out: string[] = []
   if (words.length) out.push(`${words.join(' ')} subtitles`)
+  if (lb !== look(a) && !color) out.push('custom subtitle color')
+  if (lb === 'box' && look(a) === 'box' && hex(a.color) !== hex(b.color)) out.push('changed subtitle color')
+  const active = hex(b.highlightColor)
+  if (hex(a.highlightColor) !== active) {
+    const shade = colors.get(active)
+    out.push(active ? 'highlighted spoken words' + (shade ? ' in ' + shade : '') : 'word highlighting off')
+  }
+  if (!!a.pop !== !!b.pop) out.push(b.pop ? 'pop-in captions' : 'pop-in off')
+  const cases = new Map([['lower','lowercase'], ['upper','uppercase'], ['title','title case'], ['as-is','original case']])
+  const mode = String(b.case ?? 'upper')
+  if (mode !== (a.case ?? 'upper') && cases.has(mode)) out.push(cases.get(mode) + ' captions')
+  const count = Number(b.maxWords ?? 3)
+  if (count !== Number(a.maxWords ?? 3) && Number.isInteger(count) && count > 0 && count <= 12)
+    out.push(count === 1 ? 'one word at a time' : `up to ${count} words per caption`)
   if (pos(b) < pos(a) - 0.01) out.push(out.length ? 'moved up' : 'subtitles moved up')
   if (pos(b) > pos(a) + 0.01) out.push(out.length ? 'moved down' : 'subtitles moved down')
   const fixes = (after.corrections?.length ?? 0) - (before?.corrections?.length ?? 0)
@@ -44,8 +68,15 @@ export function describeChange(before: ProjectJson, patch: Partial<ProjectJson>,
     const m = patch.music
     if (m.enabled === false || !m.track) {
       if (before.music?.enabled && before.music.track) parts.push('no music')
-    } else if (m.track !== before.music?.track || before.music?.enabled === false) parts.push(`new song "${name(m.track)}"`)
-    else if (m.level && m.level !== before.music?.level) parts.push(m.level === 'quiet' ? 'quieter music' : 'music volume changed')
+    } else {
+      const same = m.track === before.music?.track && before.music?.enabled === true
+      if (!same) parts.push(`new song "${name(m.track)}"`)
+      if (same && m.level && m.level !== before.music?.level) parts.push(m.level === 'quiet' ? 'quieter music' : 'music volume changed')
+      const offset = Math.round(Number(m.startAt ?? 0) * 100) / 100
+      if (Number.isFinite(offset) && offset >= 0 && offset !== (same ? Math.round((before.music?.startAt ?? 0) * 100) / 100 : 0))
+        parts.push(offset ? `music starts at ${offset}s` : 'music starts at the beginning')
+      if (!!m.loop !== (same && !!before.music?.loop)) parts.push(m.loop ? 'looped music' : 'music loop off')
+    }
   }
   if (patch.broll) {
     const n = patch.broll.length - (before.broll?.length ?? 0)

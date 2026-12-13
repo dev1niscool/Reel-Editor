@@ -12,15 +12,20 @@ import argparse
 import base64
 import csv
 import hashlib
+import http.client
 import json
 import os
 import platform
 import shutil
+import socket
 import stat
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -131,6 +136,73 @@ def sha256_of(path: Path) -> str:
     return h.hexdigest()
 
 
+class HTTPSRedirect(urllib.request.HTTPRedirectHandler):
+    """Follow release-host redirects without ever downgrading transport."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urllib.parse.urlsplit(newurl).scheme != "https":
+            raise ValueError("Refusing a non-HTTPS download redirect")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def open_https(url: str):
+    if urllib.parse.urlsplit(url).scheme != "https":
+        raise ValueError("Refusing a non-HTTPS download")
+    req = urllib.request.Request(url, headers={"User-Agent": "reel-editor-packaging/1.0"})
+    return urllib.request.build_opener(HTTPSRedirect()).open(req, timeout=60)
+
+
+def retry_delay(error: Exception, attempt: int) -> int | None:
+    """Only retry temporary HTTP or connection failures, at most twice."""
+    if attempt >= 3:
+        return None
+    delay = 2 ** attempt
+    if isinstance(error, urllib.error.HTTPError):
+        if error.code not in (408, 429, 500, 502, 503, 504):
+            return None
+        # Do not shorten a server's requested wait. Leave longer or absolute
+        # dates for a later build instead of retrying before the rate limit.
+        after = (error.headers or {}).get("Retry-After")
+        if after is not None:
+            if not after.isdecimal() or len(after) > 2 or int(after) > 60:
+                return None
+            delay = max(delay, int(after))
+        return delay
+    cause = error.reason if isinstance(error, urllib.error.URLError) else error
+    if isinstance(cause, socket.gaierror):
+        return delay if cause.errno == socket.EAI_AGAIN else None
+    if isinstance(cause, (TimeoutError, ConnectionResetError, ConnectionAbortedError,
+                          BrokenPipeError, http.client.IncompleteRead)):
+        return delay
+    return None
+
+
+def fetch_once(url: str, dest: Path, digest: str) -> None:
+    """Never append to an interrupted download or expose an unverified file."""
+    out = tempfile.NamedTemporaryFile(dir=dest.parent, prefix=dest.name + ".", suffix=".part", delete=False)
+    part = Path(out.name)
+    try:
+        with out, open_https(url) as response:
+            length = response.headers.get("Content-Length")
+            total = int(length or 0)
+            done = 0
+            last = 0.0
+            while chunk := response.read(1 << 20):
+                out.write(chunk)
+                done += len(chunk)
+                if time.time() - last > 5:
+                    last = time.time()
+                    log("  %d / %d MB" % (done >> 20, total >> 20))
+            if length is not None and done < total:
+                raise http.client.IncompleteRead(b"", total - done)
+        got = sha256_of(part)
+        if got != digest:
+            raise SystemExit("CHECKSUM MISMATCH for %s\n  expected %s\n  got      %s" % (dest.name, digest, got))
+        part.replace(dest)
+    finally:
+        part.unlink(missing_ok=True)
+
+
 def download(spec: dict) -> Path:
     """Download into the cache (resume-free, atomic), verify checksum, return path."""
     CACHE.mkdir(parents=True, exist_ok=True)
@@ -141,28 +213,20 @@ def download(spec: dict) -> Path:
     if dest.exists():
         log("cached file has wrong checksum, re-downloading: %s" % dest.name)
         dest.unlink()
-    part = dest.with_suffix(dest.suffix + ".part")
-    log("download %s" % spec["url"])
-    req = urllib.request.Request(spec["url"], headers={"User-Agent": "reel-editor-packaging/1.0"})
+    log("download %s" % dest.name)
     t0 = time.time()
-    with urllib.request.urlopen(req, timeout=60) as r, open(part, "wb") as out:
-        total = int(r.headers.get("Content-Length") or 0)
-        done = 0
-        last = 0.0
-        while True:
-            chunk = r.read(1 << 20)
-            if not chunk:
-                break
-            out.write(chunk)
-            done += len(chunk)
-            if time.time() - last > 5:
-                last = time.time()
-                log("  %d / %d MB" % (done >> 20, total >> 20))
-    got = sha256_of(part)
-    if got != spec["sha256"]:
-        part.unlink()
-        raise SystemExit("CHECKSUM MISMATCH for %s\n  expected %s\n  got      %s" % (spec["file"], spec["sha256"], got))
-    part.replace(dest)
+    for attempt in range(1, 4):
+        try:
+            fetch_once(spec["url"], dest, spec["sha256"])
+            break
+        except (OSError, http.client.IncompleteRead) as error:
+            delay = retry_delay(error, attempt)
+            if isinstance(error, urllib.error.HTTPError):
+                error.close()
+            if delay is None:
+                raise
+            log(f"Temporary download failure for {dest.name}. Retrying in {delay}s ({attempt + 1}/3).")
+            time.sleep(delay)
     log("ok      %s (%.1f MB, %.0fs, sha256 verified)" % (dest.name, dest.stat().st_size / 1e6, time.time() - t0))
     return dest
 

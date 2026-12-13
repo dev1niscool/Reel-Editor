@@ -7,6 +7,7 @@ import { StyleStore } from './style';
 import { TOOL_NAMES, ToolContext, ToolState, captionWithCredits, listLibraryFiles, captionsForProofread, doRender, unsureWords, executeTool, load, newToolState, resolveAsset, cleanSummary } from './tools';
 import { applyLocalNote, applyPlan, localPreference } from './localNotes';
 import { draftPost, outlineScript, visibleWords } from './localWriting';
+import { directFirstCut, firstCutPrompt, readFirstCut } from './firstCut';
 import { AttachmentInfo, attachmentsSection, earlierUnplaced, placedAssets, validateAttachments } from './attachments';
 import {
   Analysis, Project, Transcript, WordAnchor, hasTranscript, loadProject, normalizeAnalysis, normalizeKeep, saveProject,
@@ -229,7 +230,7 @@ async function firstLibrarySong(deps: EditorDeps, ctx: ToolContext): Promise<str
  * for it (ctx.renderGate). Any failure only costs the first look. */
 async function firstLook(deps: EditorDeps, ctx: ToolContext, onEvent: (e: AgentEvent) => void): Promise<void> {
   try {
-    const song = ctx.project?.music?.track ? null : await firstLibrarySong(deps, ctx);
+    const song = ctx.localSoundtrack || ctx.project?.music?.track || readFirstCut(ctx.project?.firstCut) ? null : await firstLibrarySong(deps, ctx);
     const r = await deps.host.runEngine('render', engineArgs(ctx.projectDir, ['--draft', '--first-look', '--no-cover', ...(song ? ['--music', song] : [])]), undefined, ctx.signal);
     if (ctx.signal?.aborted) return;
     onEvent({ type: 'render', version: Number(r?.version ?? 0), draft: true, firstLook: true, ...(r?.file ? { file: String(r.file) } : {}) });
@@ -254,12 +255,18 @@ export async function firstEdit(deps: EditorDeps, provider: ModelProvider | null
 async function modelFirstEdit(deps: EditorDeps, provider: ModelProvider, ctx: ToolContext, before: Checkpoint,
   onEvent: (e: AgentEvent) => void, signal?: AbortSignal): Promise<EditResult> {
   const { projectDir } = ctx;
-  await load(ctx);
+  const { p, t } = await load(ctx);
+  const choice = await directFirstCut(ctx, p, t);
+  if (choice) {
+    ctx.localSoundtrack = true;
+    await saveProject(projectDir, p);
+  }
   if (deps.firstLook !== false) ctx.renderGate = firstLook(deps, ctx, onEvent);
-  const task = deps.prompts.render('firstEdit');
+  const task = deps.prompts.render('firstEdit') + (choice ? '\n\n' + firstCutPrompt(choice) : '');
+  const excluded = new Set(['set_mirror', ...(choice ? ['set_gap_cap', 'choose_music', 'set_music_automation'] : [])]);
   let run: Pick<RunAgentResult, 'finished' | 'stoppedBy'> = { finished: null, stoppedBy: null };
   try {
-    run = await runAgent({ provider, system: await systemPrompt(deps), task, ctx, onEvent, signal, maxSteps: deps.maxSteps ?? 16, tools: TOOL_NAMES.filter(name => name !== 'set_mirror'), tokenBudget: deps.tokenBudget, preload: ['get_project', 'get_transcript'] });
+    run = await runAgent({ provider, system: await systemPrompt(deps), task, ctx, onEvent, signal, maxSteps: deps.maxSteps ?? 16, tools: TOOL_NAMES.filter(name => !excluded.has(name)), tokenBudget: deps.tokenBudget, preload: ['get_project', 'get_transcript'] });
   } catch (e: any) {
     await ctx.renderGate?.catch(() => undefined);   // never two renders at once
     if (signal?.aborted || e?.code === 'cancelled') throw e;
@@ -314,7 +321,7 @@ export async function applyNote(deps: EditorDeps, provider: ModelProvider | null
   const attached = await validateAttachments(projectDir, opts.attachments);
   if (!note.trim() && !attached.length) throw new AIError('empty_note', 'Type what you would like me to change.');
   const refs = attached.map((a) => a.asset);
-  let ctx: ToolContext = { ...newCtx(deps, projectDir, provider, onEvent, signal, 2), userNote: note };
+  const ctx: ToolContext = { ...newCtx(deps, projectDir, provider, onEvent, signal, 2), userNote: note };
   const { p: p0 } = await load(ctx);
   if (!provider && !note.trim()) {
     return { summary: 'Where should the file appear? Try “Show this when I say "your exact words"”.',
@@ -327,25 +334,19 @@ export async function applyNote(deps: EditorDeps, provider: ModelProvider | null
   const before = await checkpoint(projectDir);
   try {
     let direct: { kind: string; summary: string } | null = null;
-    if (!provider || (deps.fastNotes !== false && !attached.length && !earlier.length)) {
+    if (note.trim() && (!provider || deps.fastNotes !== false)) {
       onEvent({ type: 'status', message: 'Reading your note', pct: 5, phase: 'edit' });
-      try {
-        direct = await applyLocalNote(ctx, note, attached, earlier);
-      } catch (e) {
-        // Only unsupported language goes to an opted-in provider. Ambiguous cuts,
-        // missing assets, cancellations and local render errors stay local.
-        if (!provider || !(e instanceof AIError) || e.code !== 'offline_note') throw e;
-        if (ctx.state.changed.size || ctx.state.styleRuleIds.length || ctx.state.generated.size) {
-          await restore(deps, ctx, before);
-          ctx = { ...newCtx(deps, projectDir, provider, onEvent, signal, 2), userNote: note };
-          await load(ctx);
-        }
-      }
+      direct = await applyLocalNote(ctx, note, attached, earlier, !!provider);
     }
     let summary: string;
     if (direct) {
       summary = withStyleEcho(direct.summary, ctx.state);
       onEvent({ type: 'reply', text: summary });
+      if (!ctx.state.changed.size) {
+        if (signal?.aborted) throw new AIError('cancelled', 'Stopped.');
+        return { summary, version: p0.version, changed: [], fast: direct.kind,
+          styleRulesAdded: ctx.state.styleRulesAdded, styleSuggestions: ctx.state.styleSuggestions };
+      }
     } else if (provider) {
       onEvent({ type: 'status', message: 'Reading your note', pct: 5, phase: 'edit' });
       const files = attachmentsSection(attached, earlier);
@@ -463,7 +464,8 @@ export async function deterministicEdit(deps: EditorDeps, projectDir: string, on
   ctx.state.changed.add('cut');
   const { p, t } = await load(ctx);
   if (!p.captions.enabled) { p.captions.enabled = true; ctx.state.changed.add('captions'); }
-  if (p.music.enabled && !p.music.track) {
+  const choice = await directFirstCut(ctx, p, t);
+  if (!choice && p.music.enabled && !p.music.track) {
     const track = await firstLibrarySong(deps, ctx);
     if (track) {
       p.music = { ...p.music, track, level: 'under-voice' };
@@ -493,8 +495,8 @@ export async function deterministicEdit(deps: EditorDeps, projectDir: string, on
   const final = await loadProject(projectDir);
   const song = final.music.enabled && final.music.track;
   const did = [
-    'I made a local cut' + (final.captions.enabled ? ' with captions' : '')
-      + (song ? ` and your song "${path.basename(song, path.extname(song))}"` : '') + '.',
+    (choice ? 'I made a ' + choice.style + ' cut' : 'I made a local cut') + (final.captions.enabled ? ' with captions' : '')
+      + (song ? (choice ? ' and the score ' : ' and your song ') + '"' + path.basename(song, path.extname(song)) + '"' : '') + '.',
     ...(ctx.state.changed.has('post') ? ['I drafted a post from your transcript.'] : []),
   ].join(' ');
   const summary = why ? `${why} I made a simple version locally. ${did}` : did;

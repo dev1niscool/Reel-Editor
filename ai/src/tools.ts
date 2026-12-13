@@ -49,6 +49,8 @@ export interface ToolContext {
   supportsImages: boolean;
   /** the user's own note for this task (applyNote); decides whether add_style_rule saves or only proposes */
   userNote?: string;
+  /** The initial soundtrack is already selected on the device, including an explicit choice of silence. */
+  localSoundtrack?: boolean;
   /** Each preview costs time and makes a version folder: cap them per task. */
   maxDraftRenders?: number;
   /** A render already running for this project (the first look). Every engine render waits for it:
@@ -237,8 +239,9 @@ function cutSummary(t: Transcript, p: Project): unknown {
 // Project files are extensible. Build a narrow view rather than forwarding old
 // notes, editor-private fields, full source paths, or the user's vocabulary list.
 function captionView(p: Project) {
-  const { preset, font, size, maxWords, case: letterCase, color, position } = p.captions.style;
-  return { enabled: p.captions.enabled, style: { preset, font, size, maxWords, case: letterCase, color, position },
+  const { preset, font, size, maxWords, case: letterCase, color, position, highlightColor, pop } = p.captions.style;
+  return { enabled: p.captions.enabled, style: { preset, font, size, maxWords, case: letterCase, color, position,
+      highlightColor: typeof highlightColor === 'string' && /^#[0-9a-f]{6}$/i.test(highlightColor) ? highlightColor : null, pop: pop === true },
     corrections: p.captions.corrections.map(({ from, to }) => ({ from, to })) };
 }
 
@@ -703,12 +706,16 @@ const tools: ToolDef[] = [
       maxWords: S.opt(S.int('words per caption chunk, 1-4')),
       case: S.opt(S.enum(['upper', 'sentence', 'lower', 'as-is'])),
       color: S.opt(S.str('hex color like #FFFFFF')),
+      highlightColor: S.opt(S.str('Highlight the spoken word in #RRGGBB, "off" disables highlighting. Null leaves it unchanged.')),
+      pop: S.opt(S.bool('Animate each caption as it appears.')),
       position: S.opt(S.num('vertical position of the line centre as a fraction of height. Default 0.75 = just under the chin; 0.66 = higher', { minimum: 0.05, maximum: 0.95 })),
     }),
     async run(ctx, args) {
+      if (args.color != null && !/^#[0-9A-Fa-f]{6}$/.test(args.color)) throw new ToolInputError('Use a six-digit caption color like #FFFFFF.');
       await mutate(ctx, 'captions', (p) => {
         if (args.enabled !== null && args.enabled !== undefined) p.captions.enabled = args.enabled;
-        for (const k of ['preset', 'size', 'maxWords', 'case', 'color', 'position']) {
+        if (args.highlightColor != null) p.captions.style.highlightColor = args.highlightColor === 'off' ? null : args.highlightColor;
+        for (const k of ['preset', 'size', 'maxWords', 'case', 'color', 'position', 'pop']) {
           if (args[k] !== null && args[k] !== undefined) (p.captions.style as any)[k] = args[k];
         }
       });
@@ -748,6 +755,8 @@ const tools: ToolDef[] = [
     parameters: S.obj({ kind: S.enum(['music', 'images', 'broll']) }),
     async run(ctx, args) {
       const kind = args.kind as 'music' | 'broll' | 'images';
+      if (kind === 'music' && ctx.localSoundtrack)
+        return { content: { kind, files: [], note: 'The creator selected the soundtrack locally. Keep it as set.' } };
       const files = await listLibraryFiles(ctx, kind);
       const project = (kind === 'images' || kind === 'broll') && plainDirectory(ctx.projectDir, 'work', 'assets')
         ? await listFiles(path.join(ctx.projectDir, 'work', 'assets'), EXT.broll, 'work/assets', 0) : [];

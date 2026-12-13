@@ -39,7 +39,7 @@ import { addToLibrary, isVideo, listLibrary } from './library'
 import { createJobManager } from './jobs'
 import { createLiveVideos } from './live-video'
 import { rememberQuestion, styleConsent } from './style-consent'
-import { createAI, type AgentResult, type EngineHost, type ReelEditorAI } from '@reeleditor/ai'
+import { createAI, readFirstCut, type FirstCut, type AgentResult, type EngineHost, type ReelEditorAI } from '@reeleditor/ai'
 import { runAccount } from './account'
 import { isLocalAbsolutePath } from './inside-folder'
 import { localStat, ensureLocalDirectory } from './local-files'
@@ -53,7 +53,7 @@ import { loadDemo, newProjectFolder, seedScores } from './demo'
 import { copyExport } from './export'
 import { CODEX_GUIDE } from '../shared/config'
 import { closeAnimationRenderer, renderAnimation, TEST_TEMPLATE } from './animation'
-import { createModelManager, modelName } from './models'
+import { createModelManager, installedSpeechModels, modelName } from './models'
 import { loadSettings, saveSettings } from './settings'
 import { createPidRegistry } from './orphans'
 import { createVendorConnect, type VendorConnect } from './vendor-connect'
@@ -228,8 +228,8 @@ function components(): ComponentInfo[] {
     const {version,source} = mediaTools[name]
     if (existsSync(destination)) infos.push({name: name === 'deno' ? 'Deno' : name,version,source,destination})
   }
-  const speech = models.status()
-  if (speech.installed) infos.push({name:'Faster Whisper',version:speech.name,source:speech.source,destination:speech.destination})
+  for (const speech of installedSpeechModels())
+    infos.push({name:'Faster Whisper',version:speech.name,source:speech.source,destination:speech.destination})
   const cli = managed.info()
   if (cli?.installed) infos.push({name:'OpenAI Codex CLI',version:cli.version,source:cli.source,destination:cli.destination})
   return infos
@@ -280,7 +280,7 @@ async function appInfo(): Promise<AppInfo> {
   }
 }
 
-function startFirstEdit(slug: string, initArgs: { title: string; files: string[] } | null): string {
+function startFirstEdit(slug: string, initArgs: { title: string; files: string[]; firstCut: FirstCut } | null): string {
   const dir = projectDir(slug)
   return jobs.start(slug, 'first-edit', async (emit, signal) => {
     await ensureRuntime(signal)
@@ -292,6 +292,8 @@ function startFirstEdit(slug: string, initArgs: { title: string; files: string[]
         (p) => emit({ type: 'status', message: 'Copying your video', pct: Math.round(p.pct * 0.01) }),
         signal
       )
+      const project = await readProject(slug)
+      await writeProject(slug, { ...project, firstCut: initArgs.firstCut })
     }
     // A render event with firstLook = the quick no-AI draft is ready while the AI keeps editing; the
     // Working screen plays it (shared/live.ts) and says what it is. Once listening is done (the first
@@ -520,7 +522,11 @@ function registerIpc(): void {
     if (!running && d.status === 'working') d.status = 'interrupted'
     return d
   })
-  handle('projects:create', async (_e, files: string[]) => {
+  handle('projects:create', async (_e, files: string[], direction?: unknown) => {
+    const firstCut = readFirstCut(direction ?? { style:'story', score:true })
+    if (!firstCut) throw { code:'BAD_FIRST_CUT', userMessage:'Choose Natural, Story or Punchy to start your edit.' }
+    if (!Array.isArray(files) || files.some(file => !isLocalAbsolutePath(file)))
+      throw { code:'BAD_FILE', userMessage:'Select video files on this computer to start.' }
     const videos = files.filter(isVideo)
     const others = files.filter((f) => !isVideo(f))
     const skipped: DropResult[] = others.length ? await addToLibrary(others, runEngine, log) : []
@@ -545,7 +551,7 @@ function registerIpc(): void {
       s.status = 'working'
       s.title = title
     })
-    const jobId = startFirstEdit(slug, { title, files: videos })
+    const jobId = startFirstEdit(slug, { title, files: videos, firstCut })
     return { slug, jobId, skipped }
   })
   handle('projects:resume', async (_e, slug: string) => {

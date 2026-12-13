@@ -48,7 +48,7 @@ const stopWords = new Set(('the and for are was were that this those from has ha
 
 const sentence = (text: string): string => text.replace(/^\p{Ll}/u, ch => ch.toUpperCase()) + (/[.!?。！？]$/.test(text) ? '' : '.');
 
-export function draftPost(p: Project, t: Transcript): Post | null {
+export function draftPost(p: Project, t: Transcript, rewrite = false): Post | null {
   const all = spokenLines(p, t);
   const usable = all.filter(l => !/\b(?:start (?:over|again)|try (?:that |this )?again|cut that|one more take)\b/i.test(l));
   const lines = usable.length ? usable : all;
@@ -66,7 +66,17 @@ export function draftPost(p: Project, t: Transcript): Post | null {
   const source = phrases.length ? phrases : lines;
   const first = source[0];
   const closing = source.at(-1)!;
-  const caption = [sentence(first), ...(spokenToken(first) !== spokenToken(closing) ? [sentence(closing)] : [])].join('\n\n');
+  const excerpt = (a: string, b?: string) => [sentence(a), ...(b && spokenToken(a) !== spokenToken(b) ? [sentence(b)] : [])].join('\n\n');
+  let caption = excerpt(first, closing);
+  if (rewrite) {
+    // Rotate through complete excerpts in their original order. A short clip may
+    // offer only one honest sentence. Never invent a second take in that case.
+    const middle = source[Math.floor(source.length / 2)];
+    const variants = [...new Set([caption, excerpt(middle, closing), excerpt(first, middle), excerpt(closing), excerpt(first)])];
+    const current = p.post.caption.split('\n\nPhoto credits: ')[0].trim();
+    const idx = variants.indexOf(current);
+    caption = variants[(idx + 1) % variants.length];
+  }
   // Empty tags are valid. Avoid unrelated filler tags for short clips.
   const hashtags = keywords.length >= 5 ? keywords.slice(0, 5).map(k => '#' + k) : [];
   return { caption, hashtags, keywords };

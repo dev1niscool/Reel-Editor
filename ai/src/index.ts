@@ -13,6 +13,7 @@ import { detectCodex, CodexDetectOptions, LocalCodex } from './providers/localCo
 import * as editor from './editor';
 
 export * from './types';
+export { readFirstCut, scoreHashes, scoreNames, type FirstCut, type ScoreName } from './firstCut';
 export * from './project';
 export { TOOLS, TOOL_NAMES, toolSchemas, executeTool, newToolState } from './tools';
 export type { ToolContext, ToolDef } from './tools';
@@ -84,7 +85,11 @@ export function createAI(opts: CreateAIOptions) {
     await settingsQueue;
     let s: Partial<AISettings> | undefined;
     try { s = JSON.parse(await fsp.readFile(settingsFile, 'utf8')); }
-    catch { /* new or unreadable settings keep the editor local */ }
+    catch (e: any) {
+      // A temporary read failure must not resurrect the old grant on restart.
+      // A fresh installation has no file and needs no settings write.
+      if (e?.code !== 'ENOENT' && authorized !== false) await disconnect(session, true);
+    }
     if (session.aborted) return { active: 'none' };
     if (authorized !== false && s?.active === 'codex-cli' && s.textOnlyConsent === 1) {
       authorized = true;
@@ -242,7 +247,9 @@ export function createAI(opts: CreateAIOptions) {
     },
     async applyNote(projectDir: string, note: string, onEvent: (e: AgentEvent) => void, signal?: AbortSignal, opts?: editor.ApplyNoteOptions): Promise<AgentResult> {
       const session = consent.signal;
-      return exclusive(projectDir, async () => editor.applyNote(deps(), await modelProvider(signal, session), projectDir, note, onEvent, signal, opts));
+      const localOnly = /^\s*(?:local|offline)\s*:\s*/i.exec(note);
+      return exclusive(projectDir, async () => editor.applyNote(deps(), localOnly ? null : await modelProvider(signal, session),
+        projectDir, localOnly ? note.slice(localOnly[0].length) : note, onEvent, signal, opts));
     },
     async writeScript(idea: string, onEvent: (e: AgentEvent) => void, signal?: AbortSignal): Promise<ScriptResult> {
       return editor.writeScript(deps(), await modelProvider(signal), idea, onEvent, signal);

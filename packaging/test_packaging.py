@@ -76,7 +76,7 @@ class PackagingTests(unittest.TestCase):
         response.headers = {}
         cache = self.work / spec["file"]
         cache.write_bytes(b"corrupt cache")
-        with patch.object(fetch_runtime, "CACHE", self.work), patch("urllib.request.urlopen", return_value=response):
+        with patch.object(fetch_runtime, "CACHE", self.work), patch.object(fetch_runtime, "open_https", return_value=response):
             with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(SystemExit, "CHECKSUM MISMATCH"):
                 fetch_runtime.download(spec)
         self.assertFalse(cache.exists())

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdir, readFile, symlink, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { APP_DIR, tempHome } from './helpers'
-import { createModelManager, modelName } from '../src/main/models'
+import { createModelManager, installedSpeechModels, modelName } from '../src/main/models'
 import { engineEnv, initPaths, modelsDir, settingsFile } from '../src/main/paths'
 import { loadSettings, saveSettings } from '../src/main/settings'
 import type { SpeechModel } from '../src/shared/api'
@@ -27,6 +27,20 @@ describe('speech model preferences', () => {
     })
   })
   afterEach(() => { vi.unstubAllEnvs() })
+
+  it('discloses all installed speech sources and paths even after changing the active model', async () => {
+    const manager = createModelManager(vi.fn(), vi.fn())
+    const tiny = await cacheModel('tiny.en')
+    const base = await cacheModel('base')
+    await manager.select('small')
+    expect(installedSpeechModels()).toHaveLength(2)
+    expect(installedSpeechModels()).toEqual(expect.arrayContaining([
+      expect.objectContaining({name:'tiny.en',destination:tiny,source:expect.stringContaining(manifest['tiny.en'].revision)}),
+      expect.objectContaining({name:'base',destination:base,source:expect.stringContaining(manifest.base.revision)})
+    ]))
+    await unlink(join(base, 'model.bin'))
+    expect(installedSpeechModels().map(m => m.name)).toEqual(['tiny.en'])
+  })
 
   it('starts with English Small and offers exactly the four reviewed, pinned models', async () => {
     const engine = vi.fn()

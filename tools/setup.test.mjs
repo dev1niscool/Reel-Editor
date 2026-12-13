@@ -176,6 +176,15 @@ test('Electron installer always uses the official native archive and local check
   assert.equal(original.ELECTRON_USE_REMOTE_CHECKSUMS, '1')
 })
 
+test('setup passes proxy configuration and explicit opt-outs through to the installer', () => {
+  for (const key of ['HTTPS_PROXY', 'https_proxy']) {
+    const proxy = { [key]: 'http://proxy.example.invalid', NO_PROXY: 'localhost' }
+    assert.deepEqual(electronEnv({ ...proxy, ELECTRON_MIRROR: 'other' }), proxy)
+    const optOut = { ...proxy, NODE_USE_ENV_PROXY: '0' }
+    assert.deepEqual(electronEnv(optOut), optOut)
+  }
+})
+
 test('accept native FFmpeg release naming and reject missing export support', () => {
   const ffmpeg = 'ffmpeg version 6.1.1-3ubuntu5'
   const probe = 'ffprobe version n7.1.6-ffmpeg'
