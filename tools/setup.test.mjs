@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
@@ -24,6 +24,16 @@ test('help and planning work before dependencies are installed, from another dir
   assert.match(plan.stdout, /engine\/\.venv/)
   assert.doesNotMatch(plan.stdout, /media-tools-only/)
   assert.match(launch('--plan', '--with-music').stdout, /media-tools-only/)
+})
+
+test('setup actually runs when the checkout path is a symlink', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'Reel Editor alias '))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const alias = join(dir, 'source')
+  symlinkSync(repo, alias, process.platform === 'win32' ? 'junction' : 'dir')
+  const plan = spawnSync(process.execPath, [join(alias, 'tools/setup.mjs'), '--plan'], { encoding: 'utf8' })
+  assert.equal(plan.status, 0, plan.stderr)
+  assert.match(plan.stdout, /npm ci --ignore-scripts/)
 })
 
 test('invalid options never fall through to an install', () => {

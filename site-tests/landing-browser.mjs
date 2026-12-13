@@ -75,9 +75,12 @@ await withSite(async (browser, base) => {
       assert.equal(await get('.readout output').textContent(),'00:06')
       await get('.audio').click()
       const side = get('[data-jump="4.4"]')
+      // The video may already be decoded when Chrome starts fetching the soundtrack.
+      // Require a successful response from the actual first-party music asset.
+      const music = page.waitForResponse(base+'assets/music/afterglow.mp3')
       await side.press('Enter')
       await playing('#trailer',4.4)
-      assert.ok(requests.has('afterglow.mp3'))
+      assert.ok((await music).ok())
       await get('#watch').click()
       await visible('#cinema[open]')
       await paused('#trailer')
