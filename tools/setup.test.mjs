@@ -14,6 +14,16 @@ const launch = (...args) => spawnSync(process.execPath, [join(repo, 'tools/setup
 })
 const json = file => JSON.parse(readFileSync(join(repo, file), 'utf8'))
 
+function cleanCheckout(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'Reel Editor setup '))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const copy = join(dir, 'checkout')
+  for (const file of ['tools/setup.mjs', 'package-lock.json', 'app/package.json']) {
+    cpSync(join(repo, file), join(copy, file))
+  }
+  return copy
+}
+
 test('help and planning work before dependencies are installed, from another directory', () => {
   const help = launch('--help')
   assert.equal(help.status, 0, help.stderr)
@@ -27,10 +37,9 @@ test('help and planning work before dependencies are installed, from another dir
 })
 
 test('setup actually runs when the checkout path is a symlink', t => {
-  const dir = mkdtempSync(join(tmpdir(), 'Reel Editor alias '))
-  t.after(() => rmSync(dir, { recursive: true, force: true }))
-  const alias = join(dir, 'source')
-  symlinkSync(repo, alias, process.platform === 'win32' ? 'junction' : 'dir')
+  const copy = cleanCheckout(t)
+  const alias = copy + '-alias'
+  symlinkSync(copy, alias, process.platform === 'win32' ? 'junction' : 'dir')
   const plan = spawnSync(process.execPath, [join(alias, 'tools/setup.mjs'), '--plan'], { encoding: 'utf8' })
   assert.equal(plan.status, 0, plan.stderr)
   assert.match(plan.stdout, /npm ci --ignore-scripts/)
@@ -45,11 +54,7 @@ test('invalid options never fall through to an install', () => {
 })
 
 test('offline check on a clean checkout leaves no venv, node_modules or cache', t => {
-  const copy = mkdtempSync(join(tmpdir(), 'Reel Editor setup '))
-  t.after(() => rmSync(copy, { recursive: true, force: true }))
-  for (const file of ['tools/setup.mjs', 'package-lock.json', 'app/package.json']) {
-    cpSync(join(repo, file), join(copy, file))
-  }
+  const copy = cleanCheckout(t)
   const result = spawnSync(process.execPath, [join(copy, 'tools/setup.mjs'), '--check'], {
     cwd: copy, env: { ...process.env, PATH: '' }, encoding: 'utf8'
   })

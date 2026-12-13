@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 // Source checkout only. Keep this entry point usable before npm ci.
 import { spawnSync } from 'node:child_process'
-import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
 
 const root = resolve(import.meta.dirname, '..')
 const engine = join(root, 'engine')
@@ -129,14 +128,22 @@ function mediaTools() {
 }
 
 function python311(requested) {
-  const probe = ['-I', '-B', '-X', 'utf8', '-c', "import sys; assert sys.implementation.name == 'cpython' and sys.version_info[:2] == (3, 11); print(sys.executable)"]
+  const machines = process.arch === 'arm64' ? ['arm64', 'aarch64'] : ['x86_64', 'amd64']
+  const probe = ['-I', '-B', '-X', 'utf8', '-c', `import platform, sys
+assert sys.implementation.name == 'cpython' and sys.version_info[:2] == (3, 11)
+assert sys.maxsize > 2**32 and platform.machine().lower() in sys.argv[1:]
+print(sys.executable)`, ...machines]
   const find = (name, args = []) => run(name, [...args, ...probe], { capture: true, optional: true })
   if (requested) {
     const exe = find(requested)
-    if (!exe) throw Error('--python must point to a CPython 3.11 executable.')
+    if (!exe) throw Error('--python must point to a native 64-bit CPython 3.11 executable.')
     return exe
   }
-  const local = find('python3.11') || (process.platform === 'win32' && find('py', ['-3.11'])) || find('python3') || find('python')
+  // The Windows launcher can offer to install missing interpreters. Only ask
+  // for 3.11 when the launcher advertises an existing installation.
+  const launcher = process.platform === 'win32' && run('py', ['-0p'], { capture: true, optional: true })
+  const local = find('python3.11') || (launcher && /\b3\.11\b/.test(launcher) && find('py', ['-3.11'])) ||
+    find('python3') || find('python')
   if (local) return local
   const search = ['python', 'find', '--no-config', '--no-project', '--no-python-downloads', '3.11']
   const found = run('uv', search, { capture: true, optional: true })
@@ -194,12 +201,12 @@ function main(options) {
   const lock = json(join(root, 'package-lock.json'))
   const version = checkNpmLock(lock, json(join(root, 'app/package.json')).devDependencies.electron)
   if (!options.check) {
-    console.log(`Reel Editor setup in ` + root + `
+    console.log(`Reel Editor setup in ${root}
   • Check Node 24+, FFmpeg and ffprobe 6.1+ from PATH or REELENGINE_FFMPEG / REELENGINE_FFPROBE.
-  • Use CPython 3.11 or uv (if needed, uv downloads CPython ` + pythonVersion + ` from GitHub into packaging/cache/dev-python).
-  • Install hash-pinned wheels from PyPI into engine/.venv.
+  • Use CPython 3.11 or uv (if needed, uv downloads CPython ${pythonVersion} from GitHub into packaging/cache/dev-python).
+  • Install hash-pinned wheels from PyPI and link the engine source in engine/.venv.
   • npm ci --ignore-scripts from registry.npmjs.org replaces workspace node_modules.
-  • Install Electron ` + version + ` from GitHub using the locked module's SHA-256 checksums.
+  • Install Electron ${version} from GitHub using the locked module's SHA-256 checksums.
   • Build ai/dist and app/out with npm run build.`)
     if (options.music) console.log('  • --media-tools-only fetches Deno and yt-dlp from GitHub and PyPI into packaging/cache, then installs the wheels in engine/.venv.')
     if (options.plan) return
@@ -216,7 +223,9 @@ function main(options) {
   console.log('✓ Source setup ready. Run npm run dev to open Reel Editor.')
 }
 
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+// import.meta.main first shipped in Node 24.2.
+const entry = process.argv[1]
+if (import.meta.main ?? (entry && existsSync(entry) && realpathSync(entry) === import.meta.filename)) {
   try { main(parseOptions(process.argv.slice(2))) }
   catch (error) {
     console.error('Setup failed. ' + error.message)

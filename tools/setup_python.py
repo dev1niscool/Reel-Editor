@@ -118,11 +118,11 @@ def main() -> None:
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--with-music", action="store_true")
     args = parser.parse_args()
-    if (sys.version_info[:2] != (3, 11) or sys.implementation.name != "cpython"
+    if (sys.version_info[:2] != (3, 11) or sys.implementation.name != "cpython" or sys.maxsize < 2**32
             or sys.prefix == sys.base_prefix or Path(sys.prefix).resolve() != VENV.resolve()
             or VENV.is_symlink() or re.search(r"(?im)^include-system-site-packages\s*=\s*true",
                                                (VENV / "pyvenv.cfg").read_text(encoding="utf-8"))):
-        raise SystemExit("Use a private CPython 3.11 engine/.venv. Move an incompatible environment aside and rerun setup.")
+        raise SystemExit("Use a private 64-bit CPython 3.11 engine/.venv. Move an incompatible environment aside and rerun setup.")
     base, optional = read_locks()
     if not args.check:
         install(base, args.with_music)
