@@ -2,7 +2,7 @@
 
 **Edit a video by editing the words.** Reel Editor is a free desktop app for turning spoken takes into vertical videos. It transcribes on your computer, cuts pauses, places visuals on spoken phrases and mixes music under your voice.
 
-[Download the desktop app](https://github.com/dev1niscool/Reel-Editor/releases/latest) · [Watch the walkthrough](https://dev1niscool.github.io/Reel-Editor/assets/tour.mp4) · [Privacy and downloads](docs/privacy.md)
+[Visit the website](https://dev1niscool.github.io/Reel-Editor/) · [Download the desktop app](https://github.com/dev1niscool/Reel-Editor/releases/latest) · [Watch the walkthrough](https://dev1niscool.github.io/Reel-Editor/assets/tour.mp4) · [Privacy and downloads](docs/privacy.md)
 
 [![Reel Editor showing a spoken transcript, an edited video, adjustment controls and filmstrip](site/assets/edited.webp)](https://dev1niscool.github.io/Reel-Editor/)
 
