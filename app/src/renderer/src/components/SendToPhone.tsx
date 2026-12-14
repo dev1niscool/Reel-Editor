@@ -69,7 +69,7 @@ function Qr({ url }: { url: string }) {
 
 const mb = (n: number): string => `${Math.max(1, Math.round(n / 1_000_000))} MB`
 
-type PhoneProps = { video: string; caption: string; onBack: () => void }
+type PhoneProps = { video: string; caption: string; hasCredits?: boolean; onBack: () => void }
 
 export function SendToPhone(props: PhoneProps) {
   const [started, setStarted] = useState(false)
@@ -78,6 +78,7 @@ export function SendToPhone(props: PhoneProps) {
     <div className="stack" data-testid="phone-consent">
       <h2 id="phone-title">Send to my phone</h2>
       <p className="muted">Connect both devices to the same trusted Wi-Fi. Starting a local link shows a QR code you can scan on your phone.</p>
+      {props.hasCredits && <p className="muted-sm">The visual credits file stays on this computer. Go back to review it and add any required credit to your caption.</p>}
       <p className="phone-note">The HTTP connection is unencrypted. Anyone on this network with the link can see your video and post caption. Access ends after 15 minutes or when you close this panel.</p>
       <div className="row">
         <button className="btn ghost" onClick={props.onBack} data-autofocus>Back</button>

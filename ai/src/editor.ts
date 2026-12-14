@@ -303,7 +303,7 @@ ${summary}
   }
   await proofreadCaptions(deps, provider, ctx, onEvent, signal);
   await wrapUpPost(deps, provider, ctx, onEvent, signal);
-  const pass = await addFirstVisuals(ctx, deps.visualSession);
+  const pass = await addFirstVisuals(ctx, deps.visualSession, choice?.imageSources);
   if (signal?.aborted) throw new AIError('cancelled','Stopped.');
   onEvent({ type: 'status', message: 'Finishing your video', pct: 94, phase: 'final' });
   let version: number;

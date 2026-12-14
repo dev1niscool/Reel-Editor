@@ -55,7 +55,7 @@ Media lookup prefers exact names and unique keyword matches in `Library/Images`,
 
 ## First-edit visuals
 
-When the desktop host supplies `findStock` and a connected import sets `firstCut.visuals`, the provider plans photos and clips using word IDs. The app resolves these against kept speech, checks for gaps around existing visuals, prefers local matches and searches Commons for short topics. Up to seven additions are staged before the final render. The editor can skip unsuitable or unavailable media. Disabling the option suppresses this pass and video overlays on that first edit.
+When the desktop host supplies `findStock` and a connected import sets `firstCut.visuals`, the provider plans photos and clips using word IDs. The app resolves these against kept speech, checks for gaps around existing visuals, prefers local matches and searches Commons for short topics. New desktop imports set `firstCut.imageSources` to `all`, which lets the host compare a second source for photos. It chooses NASA for space, iNaturalist for nature or Flickr for other subjects. Existing imports without that field retain Commons-only searches. The Google Images shortcut is a manual browser action and is never available as an agent tool. Up to seven additions are staged before the final render. The editor can skip unsuitable or unavailable media. Disabling the option suppresses this pass and video overlays on that first edit.
 
 ## Optional paid Claude access
 

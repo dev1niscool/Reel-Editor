@@ -194,7 +194,17 @@ export type JobEvent = Ids &
     | { type: 'cancelled' }
   )
 
+export interface VisualCredit {
+  provider: string
+  title: string
+  author: string
+  license: string
+  licenseUrl: string
+  source: string
+}
+
 export interface LibraryFile {
+  credit?: VisualCredit
   name: string
   path: string
   url: string
@@ -274,12 +284,10 @@ export interface SongProgress {
   message: string
 }
 
-export interface StockImage {
+export type PhotoSource = 'all' | 'commons' | 'nasa' | 'inaturalist' | 'flickr'
+
+export interface StockImage extends VisualCredit {
   id: string
-  title: string
-  author: string
-  license: string
-  source: string
   thumbnail: string
 }
 
@@ -338,6 +346,7 @@ export interface StyleRule {
 }
 
 export interface ExportResult {
+  creditsFile?: string
   srt: string | null
   vtt: string | null
   folder: string
@@ -483,7 +492,8 @@ export interface ReelApi {
     onProgress(cb: (progress: SongProgress) => void): () => void
   }
   stock: {
-    search(query: string): Promise<StockImage[]>
+    search(query: string, source?: PhotoSource): Promise<StockImage[]>
+    googleImages(query: string): Promise<void>
     importImage(id: string): Promise<LibraryFile>
     openSource(id: string): Promise<void>
   }

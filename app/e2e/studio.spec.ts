@@ -150,3 +150,30 @@ test('model changes, explicit paid consent and forgetting a Claude key', async (
     expect(await page.evaluate(() => window.reel.ai.claudeInfo())).toMatchObject({saved:false})
   } finally { await app.close() }
 })
+
+test('photo search exposes the source and keeps Google Images a separate browser action', async () => {
+  const {app,page} = await launch(profile())
+  const id = (key: string) => page.getByTestId(key)
+  try {
+    await passFirstRun(page)
+    await app.evaluate(({shell}) => {
+      const opened: string[] = []
+      Object.assign(globalThis, {opened})
+      shell.openExternal = async (url) => { opened.push(url) }
+    })
+    const opened = () => app.evaluate(() => (globalThis as unknown as {opened: string[]}).opened)
+    await id('nav-library').click()
+    await id('stock-open').click()
+    await expect(id('stock-source')).toHaveValue('all')
+    await expect(id('stock-source').locator('option')).toHaveCount(5)
+    await expect(id('stock-google')).toBeDisabled()
+    await id('stock-input').fill('Earth & moon')
+    await id('stock-source').selectOption('nasa')
+    await expect(page.locator('#stock-disclosure')).toContainText('NASA')
+    expect(await opened()).toEqual([])
+    await id('stock-google').click()
+    await expect.poll(opened).toEqual(['https://www.google.com/search?udm=2&safe=active&q=Earth+%26+moon'])
+    await expect(id('stock-source')).toHaveValue('nasa')
+    await expect(id('stock-result')).toHaveCount(0)
+  } finally { await app.close() }
+})

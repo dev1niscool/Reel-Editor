@@ -96,7 +96,7 @@ export function visualPicks(transcript: Word[], kept: Word[], cut: ProjectJson['
   const files = new Map<string, { asset: VisualAsset; extra: number }>()
   for (const asset of assets) {
     if (used.has(asset.path)) continue
-    const stem = asset.file.name.replace(/\.[^.]+$/, '').replace(/^Commons (.+) - [\da-f]{8}$/i, '$1')
+    const stem = asset.file.name.replace(/\.[^.]+$/, '').replace(/^(?:Commons|Flickr|NASA|iNaturalist) (.+) - [\da-f]{8}$/i, '$1')
     const parts = tokens(stem)
     for (let i = 0; i < parts.length; i++) {
       for (let n = 1; n <= 4 && i + n <= parts.length; n++) {

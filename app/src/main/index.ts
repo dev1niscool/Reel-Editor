@@ -523,7 +523,8 @@ function registerIpc(): void {
       throw {code:'MUSIC_MISSING',userMessage:'Please choose an audio track from your Library.'}
     return runEngine('song-info', ['--file', file])
   })
-  handle('stock:search', (_e, query) => stock.search(query))
+  handle('stock:search', (_e, query, source) => stock.search(query, source))
+  handle('stock:googleImages', (_e, query) => stock.googleImages(query))
   handle('stock:importImage', (_e, id) => stock.importImage(id))
   handle('stock:openSource', (_e, id) => stock.openSource(id))
   handle('projects:demo', () => loadDemo())
@@ -543,6 +544,8 @@ function registerIpc(): void {
     if (!firstCut) throw { code:'BAD_FIRST_CUT', userMessage:'Choose Natural, Story or Punchy to start your edit.' }
     if (!Array.isArray(files) || files.some(file => !isLocalAbsolutePath(file)))
       throw { code:'BAD_FILE', userMessage:'Select video files on this computer to start.' }
+    // Stamp only new, disclosed imports. Interrupted 0.3.0 projects retain the Commons-only scope.
+    if (firstCut.visuals) firstCut.imageSources = 'all'
     const videos = files.filter(isVideo)
     const others = files.filter((f) => !isVideo(f))
     const skipped: DropResult[] = others.length ? await addToLibrary(others, runEngine, log) : []
@@ -724,7 +727,7 @@ function createVendors(): VendorConnect {
         message:'Allow Reel Editor to send editing requests to OpenAI?',
         detail:[
           'While connected, Codex can send transcripts, notes, scripts, draft posts, style rules, titles, project settings and media names and metadata. The video, audio and image files stay local.',
-          'With automatic visuals on, importing a video also sends short topic searches to Wikimedia Commons. You can turn this off before importing.',
+          'With automatic visuals on, importing a video can send short topic searches to Wikimedia Commons, Flickr, NASA and iNaturalist. You can turn this off before importing.',
           'Your ChatGPT account must include Codex. OpenAI’s service terms and usage limits apply. You can disconnect in Settings.',
           'This sign-in is separate from your other Codex apps and is stored in ' + join(aiDir,'codex')
         ].join('\n\n')

@@ -259,3 +259,81 @@ describe('automatic Commons lookup', () => {
     expect(await readdir(elsewhere)).toEqual([])
   })
 })
+
+const NASA = 'https://images-api.nasa.gov/search?'
+const nasa = 'https://images-assets.nasa.gov/image/PIA1234/PIA1234~'
+const nasaResult = () => Response.json({ collection: { items: [{
+  data: [{ nasa_id: 'PIA1234', title: 'Mars horizon', media_type: 'image', secondary_creator: 'NASA/JPL' }],
+  links: [
+    { href: nasa + 'thumb.jpg', rel: 'preview', render: 'image', width: 640, height: 360, size: 40000 },
+    { href: nasa + 'large.jpg', rel: 'alternate', render: 'image', width: 1920, height: 1080, size: 114000 }
+  ]
+}] } })
+function previewData() {
+  const thumb = Buffer.from(PIXELS)
+  thumb.writeUInt16BE(360, 15)
+  thumb.writeUInt16BE(640, 17)
+  return media(thumb)
+}
+
+describe('multiple image services', () => {
+  it('finds a NASA image without a Commons response and exposes its terms after reopening the Library', async () => {
+    const {lookup,request} = fixture(url => {
+      if (url.startsWith(API)) throw Error('offline')
+      if (url.startsWith(NASA)) return nasaResult()
+      if (url === nasa + 'large.jpg') return media()
+      throw Error('unexpected host')
+    })
+    const ref = await lookup('mars','image', signal(), new Set(), 'all')
+    expect(ref).toMatch(/^Library\/Images\/NASA Mars horizon - [a-f0-9]{8}\.jpg$/)
+    expect(request).toHaveBeenCalledTimes(3)
+    expect(request.mock.calls.every(([,opts]) => opts?.credentials === 'omit' && opts?.redirect === 'error')).toBe(true)
+    const {listLibrary} = await import('../src/main/library')
+    const images = (await listLibrary()).find(b => b.key === 'images')
+    expect(images?.files[0].credit).toMatchObject({provider:'NASA',author:'NASA/JPL',source:'https://images.nasa.gov/details/PIA1234'})
+  })
+
+  it('preserves legacy consent and rejects private topics before any provider call', async () => {
+    const { lookup, request } = fixture(() => results())
+    expect(await lookup('password moon','image',signal(),new Set(),'all')).toBeNull()
+    expect(request).not.toHaveBeenCalled()
+    expect(await lookup('mars','image',signal(),new Set())).toBeNull()
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(String(request.mock.calls[0][0])).toMatch(/^https:\/\/commons\.wikimedia\.org\//)
+  })
+
+  it('retains usable previews when another service fails and can restrict a search to one source', async () => {
+    const {request} = fixture(url => {
+      if (url.startsWith(NASA)) return nasaResult()
+      if (url === nasa+'thumb.jpg') return previewData()
+      if (url === nasa+'large.jpg') return media()
+      throw Error('offline')
+    })
+    const openExternal = vi.fn(async () => {})
+    const library = createStockLibrary({request, openExternal})
+    const [mixed] = await library.search('mars','all')
+    expect(mixed.provider).toEqual('NASA')
+    request.mockClear()
+    const [only] = await library.search('mars','nasa')
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(only.thumbnail.startsWith('data:image/jpeg;base64,')).toBe(true)
+    expect(only.license).toContain('NASA')
+    expect((await library.importImage(only.id)).credit?.source).toBe('https://images.nasa.gov/details/PIA1234')
+    expect(openExternal).not.toHaveBeenCalled()
+    await library.openSource(only.id)
+    expect(openExternal).toHaveBeenCalledWith('https://images.nasa.gov/details/PIA1234')
+  })
+
+  it('routes general photos to Flickr and nature to iNaturalist, keeping video on Commons', async () => {
+    const {request, lookup} = fixture(url => url.startsWith(API) ? results() : new Response(null, {status:503}))
+    const hosts = () => request.mock.calls.map(([url]) => new URL(String(url)).hostname).sort()
+    await lookup('coffee', 'image',signal(),new Set(),'all')
+    expect(hosts()).toEqual(['commons.wikimedia.org','www.flickr.com'])
+    request.mockClear()
+    await lookup('tiger', 'image',signal(),new Set(),'all')
+    expect(hosts()).toEqual(['api.inaturalist.org','commons.wikimedia.org'])
+    request.mockClear()
+    await lookup('tiger', 'video',signal(),new Set(),'all')
+    expect(hosts()).toEqual(['commons.wikimedia.org'])
+  })
+})

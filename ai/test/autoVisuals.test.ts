@@ -15,10 +15,10 @@ const moments = [
   {from:'w22',to:'w22',kind:'video'}
 ]
 const originalCut = [{from:'w0',to:'w27'}]
-async function setup(options: {enabled?:boolean|null; local?: boolean; omit?: boolean; cut?: typeof originalCut; script?:string[]; plan?: typeof moments; overlay?:boolean} = {}) {
+async function setup(options: {expanded?:boolean; enabled?:boolean|null; local?: boolean; omit?: boolean; cut?: typeof originalCut; script?:string[]; plan?: typeof moments; overlay?:boolean} = {}) {
   const {dir,root} = await makeProject({lines:options.script ?? lines})
   const project = await loadProject(dir)
-  project.firstCut = { style:'story',score:false, ...(options.enabled===null ? {} : {visuals:options.enabled ?? true}) }
+  project.firstCut = { style:'story',score:false, ...(options.expanded?{imageSources:'all'}:{}), ...(options.enabled===null ? {} : {visuals:options.enabled ?? true}) }
   if (options.overlay) project.broll=[{id:'b1',anchor:{from:'w0',to:'w4'},asset:null,treatment:'text-pop',params:{text:'Daybreak'}}]
   await saveProject(dir,project)
   const provider = new ScriptedModel([
@@ -61,6 +61,14 @@ describe('automatic first-edit visuals',()=>{
     expect(result.summary).toContain('Visuals')
     expect(events.some(e=>e.type==='status' && /B-roll/.test(e.message))).toBe(true)
   })
+  it('keeps old imports on Commons and uses the broader catalog for newly disclosed projects',async()=>{
+    for (const expanded of [false,true]) {
+      const {stock,run}=await setup({expanded})
+      await run()
+      expect(stock.mock.calls.length).toBeGreaterThan(0)
+      expect(stock.mock.calls.every(c=>c[4]===(expanded?'all':'commons'))).toBe(true)
+    }
+  })
   it('counts only rendered matches when a local clip disappears before export',async()=>{
     const {root,dir,host,run,events}=await setup()
     await writeFile(join(root,'Library','B-roll','ocean.mp4'),'my local clip')
@@ -91,6 +99,15 @@ describe('automatic first-edit visuals',()=>{
     const {project}=await run()
     expect(project.broll.length).toBeGreaterThanOrEqual(2)
     expect(stock.mock.calls.some(c=>c[0]==='coffee')).toBe(true)
+  })
+  it('keeps a multiword subject intact and skips ambiguous fragments',async()=>{
+    const {run,stock}=await setup({expanded:true,omit:true,script:[
+      'We found our way back just before the evening.',
+      'We saw the Milky Way before returning to camp.',
+      'I stopped and waited for everything to fall still again.'
+    ]})
+    await run()
+    expect(stock.mock.calls.map(c=>c[0])).toEqual(['milky way'])
   })
   it('does not use dropped takes or overlap existing layers',async()=>{
     const {run,stock}=await setup({overlay:true,cut:[{from:'w0',to:'w8'},{from:'w18',to:'w27'}]})

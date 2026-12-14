@@ -48,7 +48,7 @@ export function createConnections(o: Options) {
     const approved = await o.confirm('Use ' + model.label + ' with paid Anthropic API billing?', [
       'Anthropic requires prior approval for third-party subscription sign-in. Reel Editor uses a developer API key. Claude Pro and Max do not cover this usage.',
       'While connected, new imports, scripts and edits may each make several billed requests to api.anthropic.com. Rates vary by model. Disconnect in Settings to stop future requests.',
-      'Anthropic receives text including transcripts, notes, titles, style rules, settings and media names. Your video, audio and image files stay local. Automatic visuals can send short topic searches to Wikimedia Commons.',
+      'Anthropic receives text including transcripts, notes, titles, style rules, settings and media names. Your video, audio and image files stay local. Automatic visuals can send short topic searches to Wikimedia Commons, Flickr, NASA and iNaturalist.',
       'Checking access sends the key to Anthropic without generating text. ' + (storage.secure ? 'Encrypted key location: ' : '') + storage.destination
     ].join('\n\n'))
     if (!approved || signal.aborted) return false

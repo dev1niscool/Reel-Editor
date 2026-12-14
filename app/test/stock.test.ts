@@ -103,6 +103,7 @@ describe('explicit Commons photo search', () => {
     }
     expect(hit).toEqual({
       id: expect.stringMatching(/^[a-f0-9-]{36}$/), title: 'Quiet coast', author: 'John & Jane', license: 'CC0', source: PAGE,
+      provider: 'Wikimedia Commons', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/',
       thumbnail: 'data:image/jpeg;base64,' + Buffer.from('clean jpeg').toString('base64')
     })
     expect(s.openExternal).not.toHaveBeenCalled()
@@ -245,4 +246,18 @@ describe('explicit Commons photo import', () => {
     await expect(s.importImage(entry.id)).rejects.toMatchObject({code: 'STOCK_IMPORT'})
     expect(await readdir(outside)).toEqual([])
   })
+})
+
+it('opens Google Images only on request with the subject encoded as one search parameter', async () => {
+  const service = fixture()
+  await expect(service.search('cloud','https://example.org' as never)).rejects.toMatchObject({code:'STOCK_QUERY'})
+  await expect(service.googleImages(' ')).rejects.toMatchObject({code:'STOCK_QUERY'})
+  await expect(service.googleImages('a'.repeat(101))).rejects.toMatchObject({code:'STOCK_QUERY'})
+  expect(service.openExternal).not.toHaveBeenCalled()
+  await service.googleImages(' moon &safe=off #sky ')
+  expect(service.openExternal).toHaveBeenCalledTimes(1)
+  const url = new URL(service.openExternal.mock.calls[0][0])
+  expect(url.origin+url.pathname).toBe('https://www.google.com/search')
+  expect(Object.fromEntries(url.searchParams)).toEqual({q:'moon &safe=off #sky',udm:'2',safe:'active'})
+  expect(service.request).not.toHaveBeenCalled()
 })

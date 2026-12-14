@@ -5,6 +5,7 @@ import { reel, userMessage } from '../api'
 import { useNotify } from '../App'
 import { seekStill } from './Player'
 import { Icon } from './icons'
+import { PhotoCredits } from './PhotoCredits'
 import { StockImages } from './StockImages'
 import { FindMusic } from './FindMusic'
 import { SongPreview } from './SongPreview'
@@ -144,7 +145,7 @@ function WordMatches({ d, assets, list, words, change }: Omit<VisualProps, 'hidd
         <h3>{!words.length ? 'No spoken words in this cut' : !assets.length ? 'No pictures or clips in your Library'
           : list.length ? 'No more matches with room in this edit' : 'No matching filenames'}</h3>
         <p className="muted-sm">{!words.length ? 'Keep some words in Cut to place a visual.'
-          : 'Try a filename that includes a word you say, like “coast.jpg”. Add a picture, find a CC0 image or import a clip in Library.'}</p>
+          : 'Try a filename that includes a word you say, like “coast.jpg”. Add a picture, find an image or import a clip in Library.'}</p>
       </div> : <>
         <div className="row">
           <h3 className="spacer">Filename matches</h3>
@@ -190,6 +191,7 @@ export function VisualsPanel({ d, list, words, hidden, change }: VisualProps) {
   const [seconds, setSeconds] = useState(2)
   const [offset, setOffset] = useState(0)
   const assets = useMemo(() => visualAssets(bins), [bins])
+  const pickedCredit = picking ? assets.find((a) => a.path === picking)?.file.credit : undefined
   const anchor = (item: Visuals[number]) => {
     const i = d.words.findIndex((w) => w.id === item.anchor.from)
     const j = d.words.findIndex((w) => w.id === item.anchor.to)
@@ -211,6 +213,7 @@ export function VisualsPanel({ d, list, words, hidden, change }: VisualProps) {
         <div className="stack" data-testid="pick-word">
           <h3>Place a visual</h3>
           <span className="ellipsis muted-sm">{picking.split('/').pop()}</span>
+          {pickedCredit && <PhotoCredits credit={pickedCredit} />}
           <label className="choice-row">
             <span>Placement</span>
             <select className="filter" value={treatment} onChange={(e) => setTreatment(e.target.value)}>
@@ -238,7 +241,7 @@ export function VisualsPanel({ d, list, words, hidden, change }: VisualProps) {
               if (file) setPicking('Library/Images/' + file.name)
             }}><Icon name="plus" size={15} /> Add a picture</button>
             <button className="btn small" data-testid="stock-open" onClick={() => setStock(true)}>
-              <Icon name="search" size={15} /> Find CC0 images
+              <Icon name="search" size={15} /> Find images
             </button>
             <button className="btn small match-toggle" data-testid="visual-match-toggle" onClick={() => setMatching(!matching)}
               title={matching ? 'Choose a picture or clip manually' : 'Match local filenames to words in this edit'}>
@@ -268,7 +271,7 @@ export function VisualsPanel({ d, list, words, hidden, change }: VisualProps) {
         const local = assets.find((a) => a.path === b.asset)
         const thumb = d.brollThumbs?.[b.id] ?? (local?.video ? null : local?.file.url)
         return (
-          <div key={b.id} className="list-item">
+          <div key={b.id} className="list-item visual-item">
             {thumb
               ? <img className="broll-thumb" src={thumb} alt="" data-testid="broll-thumb" />
               : <span className="broll-thumb"><Icon name={b.asset ? 'film' : 'type'} /></span>}
@@ -278,6 +281,7 @@ export function VisualsPanel({ d, list, words, hidden, change }: VisualProps) {
               {hidden.includes(b.id) && <p className="muted-sm">Hidden by cut</p>}
             </div>
             <button className="btn small ghost danger" onClick={() => change(list.filter((x) => x.id !== b.id))}>Remove</button>
+            {local?.file.credit && <PhotoCredits credit={local.file.credit} />}
           </div>
         )
       })}

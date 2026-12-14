@@ -58,12 +58,26 @@ export function qualitySize(width: unknown, height: unknown): boolean {
   return short >= 720 && long >= 960 && long / short <= 2.15
 }
 
-// Prefer titles that begin with the actual topic. A result that merely mentions a word in
-// its categories, comments or authorship must never qualify.
+/** A 1024px Flickr or iNaturalist photo can also fit a small picture card. */
+export function photoSize(width: number, height: number): boolean {
+  if (qualitySize(width, height)) return true
+  const short = Math.min(width, height), long = Math.max(width, height)
+  return Number.isInteger(width) && Number.isInteger(height) && short >= 576 && long >= 1024 && long <= short * 2
+}
+
 export function relevance(topic: string, title: string, info: StockInfo): number {
   if (!qualitySize(info.width, info.height) || !isPositive(info.size) || !Number.isSafeInteger(info.size)) return 0
   const description = info.extmetadata?.ImageDescription?.value
-  const caption = typeof description === 'string' ? description.slice(0, 4096).replace(/<[^>]*>/g, ' ') : ''
+  return photoRelevance(topic, title, info.width ?? 0, info.height ?? 0, typeof description === 'string' ? description : '')
+}
+
+export const safePhotoText = (text: string) => !unsafe.test(words(text).join(' '))
+
+// Prefer titles that begin with the actual topic. Providers without a file size in
+// their catalog still enforce the download byte limit while streaming the photo.
+export function photoRelevance(topic: string, title: string, width: number, height: number, description = ''): number {
+  if (!photoSize(width, height)) return 0
+  const caption = description.slice(0, 4096).replace(/<[^>]*>/g, ' ')
   const labels = words(title)
   const subject = labels.join(' ')
   const detail = words(caption).join(' ')
@@ -84,8 +98,8 @@ export function relevance(topic: string, title: string, info: StockInfo): number
   const detailPos = Math.min(...position(detail.slice(0, 160)))
   if (titlePos > 48 && detailPos > 48) return 0
   const direct = titlePos === 0 ? 90 : titlePos <= 24 ? 72 : titlePos <= 48 ? 55 : 30
-  return direct + (detailPos < 60 ? 12 : 0) + (info.width! >= 1920 ? 10 : 0)
-    + (info.height! >= info.width! ? 6 : 0) - Math.min(24, labels.length)
+  return direct + (detailPos < 60 ? 12 : 0) + (width >= 1920 ? 10 : 0)
+    + (height >= width ? 6 : 0) - Math.min(24, labels.length)
 }
 
 /** Allow only a Commons WebM original or the same file's bounded VP9 derivative.

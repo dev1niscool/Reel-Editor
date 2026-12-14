@@ -4,6 +4,7 @@ import { niceDate, reel, userMessage } from '../api'
 import { FOLDER_APP, Modal, PickFiles, Spinner } from '../components/ui'
 import { seekStill } from '../components/Player'
 import { Icon, type IconName } from '../components/icons'
+import { creditLabel, PhotoCredits } from '../components/PhotoCredits'
 import { StockImages } from '../components/StockImages'
 import { FindMusic } from '../components/FindMusic'
 import { SongPreview } from '../components/SongPreview'
@@ -46,6 +47,7 @@ function PreviewDialog({ item: { file, kind }, close }: { item: Preview; close: 
           : <img src={file.url} alt={file.name} onError={unavailable} />}
       </div>
       <p className="muted-sm">{prettySize(file.size)} · {niceDate(file.modifiedAt)}</p>
+      {file.credit && <PhotoCredits credit={file.credit} />}
       {isVideo && <AutomaticVisuals disabled={busy} />}
       {error && <p className="banner error" role="alert">{error}</p>}
       <div className="row">
@@ -85,7 +87,7 @@ function BinSection({ bin, open }: { bin: LibraryBin; open: (item: Preview) => v
               </span>
               <span className="file-name">
                 <strong className="ellipsis">{file.name}</strong>
-                <span className="muted-sm">{prettySize(file.size)}</span>
+                <span className="muted-sm ellipsis">{file.credit ? creditLabel(file.credit) : prettySize(file.size)}</span>
               </span>
               <span className="file-play"><Icon name={kind === 'images' ? 'eye' : 'play'} size={15} /></span>
             </button>
@@ -153,7 +155,7 @@ export function Library({ refreshKey = 0 }: { refreshKey?: number }) {
         </select>
         <span className="spacer" />
         <button className="btn small" data-testid="music-open" onClick={() => setMusic(true)}><Icon name="music" size={15} /> Find music</button>
-        <button className="btn small" data-testid="stock-open" onClick={() => setStock(true)}><Icon name="image" size={15} /> Find CC0 images</button>
+        <button className="btn small" data-testid="stock-open" onClick={() => setStock(true)}><Icon name="image" size={15} /> Find images</button>
       </div>
       {result && <div className={`banner ${result.error ? 'error' : 'good'}`} role="status" data-testid="library-result">
         <span>{result.text}</span>

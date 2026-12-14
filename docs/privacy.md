@@ -17,8 +17,9 @@ Online services can see your public IP address, request time, software informati
 | Connect ChatGPT, sign in or out, or use connected editing | [OpenAI](https://openai.com/policies/privacy-policy/) | Codex handles sign-in using your browser. Connected edits can also send project text and metadata. |
 | Confirm Claude or change its active model | [Anthropic](https://www.anthropic.com/legal/privacy) at `api.anthropic.com` | The API key and model ID for a model availability check. The check generates no text. |
 | Edit or write with Claude connected | Anthropic Messages API | Authenticated, separately billed text requests. An import or note may require several calls. |
-| Import a new take with an AI connection and **Automatically add photos and video B-roll** on | Wikimedia Commons and its media servers | Short subjects from the transcript and requests for matching photos or video. This starts on for connected imports. Turn it off before importing to skip this search. |
-| Submit an image search or import a result | [Wikimedia Commons](https://commons.wikimedia.org/) and Wikimedia image servers | Your search words with image and CC0 filters, followed by requests for preview thumbnails. Import requests a larger copy of the selected image. |
+| Import a new take with an AI connection and **Automatically add photos and video B-roll** on | Wikimedia Commons plus Flickr, NASA or iNaturalist | Short subjects from kept speech and requests for matching media. Each photo lookup can compare Commons with one other source. Video searches use Commons. This starts on for connected imports. Turn it off before importing to skip this search. |
+| Submit an image search or import a result | The sources selected in **Find images** | The search words and preview requests. **All sources** can contact Wikimedia Commons, Flickr, NASA and iNaturalist. Import requests a larger copy from the selected source. |
+| Choose **Google Images** | Google in your usual browser | A separate search with your typed terms. Your browser may use its own cookies and account. Automatic editing never opens Google or sends Google the transcript. |
 | Submit a music search, look up a public video link or import a track | [YouTube and Google](https://policies.google.com/privacy) via the bundled [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Search words or a video ID, player requests and possibly a YouTube visitor ID. Search may also try your words with “official audio” added. Import requests audio from Google’s media servers. The bundled Deno helper may run locally. The app does not use your browser’s YouTube cookies. |
 
 ## What connecting AI means
@@ -33,7 +34,20 @@ In **Settings → ChatGPT via Codex**, **Disconnect** returns to local editing a
 
 The main process stores the key in `claude-key.bin` under app data, encrypted using the operating system’s credential storage. Without a supported secure backend it stays in memory for the session. **Disconnect Claude** turns off requests. **Forget key** also removes the local copy. Revoke the key through Claude Console to disable it elsewhere. Neither action undoes charges already incurred. A disconnected or failed provider never enables the other one.
 
-**Automatic visuals** checks local library filenames and can look up short topics from kept speech. The model identifies word positions. The app builds the queries locally, filtering likely names, contact information and sensitive terms. These filters can miss context. Disable this option for private subjects. Wikimedia receives search terms, not the full transcript. The editor saves matches marked CC0 in `Library/Images` and `Library/B-roll` with source information. Review the media and rights before posting. Deleting an edit leaves the Library copies intact.
+**Automatic visuals** checks local library filenames and can look up short topics from kept speech. The model identifies word positions. The app builds the queries locally, filtering likely names, contact information and sensitive terms. These filters can miss context. Disable this option for private subjects. Image services receive the search terms only. The editor saves matches in `Library/Images` and `Library/B-roll` with source information. Imports started in v0.3.0 keep their Wikimedia-only search scope if resumed. Deleting an edit leaves the Library copies intact.
+
+### Sources and credits
+
+| Source | Search and downloads | Terms shown with the result |
+| --- | --- | --- |
+| [Wikimedia Commons](https://commons.wikimedia.org/) | `commons.wikimedia.org`, `thumb.wikimedia.org`, `upload.wikimedia.org` | CC0 photos and clips |
+| [Flickr](https://www.flickr.com/creativecommons/) | Public tags and photo metadata on `www.flickr.com`, JPEGs from `live.staticflickr.com` | Public domain, CC0 or selected Creative Commons licenses, including noncommercial and share-alike |
+| [NASA](https://images.nasa.gov/) | `images-api.nasa.gov`, `images-assets.nasa.gov` | [NASA media usage guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/). Some images include third-party work. |
+| [iNaturalist](https://www.inaturalist.org/) | `api.inaturalist.org`, `inaturalist-open-data.s3.amazonaws.com` | CC0, CC BY or CC BY-NC |
+
+No extra account or API key is needed for these searches. Preview and import requests omit browser cookies and reject redirects. The editor checks file size, image headers and dimensions before decoding. It re-encodes downloaded photos to remove embedded metadata.
+
+**Review the terms on the source page before posting.** Personal use alone does not grant blanket permission. BY requires attribution, NC means noncommercial use and SA can require the same license for adaptations. Credits are available in Library and Visuals. When metadata is available for a visual in the chosen version, exporting saves a separate credits text file beside the video. Include the necessary credits when you share. They are not burned into the video or automatically posted.
 
 ## Sharing a finished video
 

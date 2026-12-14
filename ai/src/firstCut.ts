@@ -4,15 +4,16 @@ import type { Project, Transcript, Word } from './project'
 import { spokenToken, visibleWords } from './localWriting'
 import { resolveAsset, type ToolContext } from './tools'
 
-export type FirstCut = { style: 'natural' | 'story' | 'punchy'; score: boolean; visuals?: boolean }
+export type FirstCut = { style: 'natural' | 'story' | 'punchy'; score: boolean; visuals?: boolean; imageSources?: 'commons' | 'all' }
 
 /** This object crosses IPC and can also come from an interrupted project. Copy only known fields. */
 export function readFirstCut(input: unknown): FirstCut | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null
-  const { style, score, visuals } = input as Record<string, unknown>
+  const { style, score, visuals, imageSources } = input as Record<string, unknown>
   if (typeof score !== 'boolean' || (style !== 'natural' && style !== 'story' && style !== 'punchy')) return null
   if (visuals !== undefined && typeof visuals !== 'boolean') return null
-  return { style, score, ...(visuals !== undefined ? {visuals} : {}) }
+  if (imageSources !== undefined && imageSources !== 'commons' && imageSources !== 'all') return null
+  return { style, score, ...(visuals !== undefined ? {visuals} : {}), ...(visuals && imageSources ? {imageSources} : {}) }
 }
 
 // A local user may have had a file with the same name before the starter scores were copied.

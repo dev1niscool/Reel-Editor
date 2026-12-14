@@ -99,7 +99,8 @@ const api: ReelApi = {
     onProgress: (cb) => on<SongProgress>('music:progress', cb)
   },
   stock: {
-    search: (query) => call('stock:search', query),
+    search: (query, source) => call('stock:search', query, source),
+    googleImages: (query) => call('stock:googleImages', query),
     importImage: (id) => call('stock:importImage', id),
     openSource: (id) => call('stock:openSource', id)
   },

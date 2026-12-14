@@ -32,6 +32,10 @@ async function render(style: string, score: boolean, line: string, replace = fal
 describe('new video directions', () => {
   it('accepts only the three profiles and a real boolean', () => {
     expect(readFirstCut({style:'story', score:true, instruction:'outside direction'})).toEqual({style:'story',score:true})
+    const settings = {style:'story',score:true,visuals:true}
+    expect(readFirstCut({...settings,imageSources:'all'})).toEqual({...settings,imageSources:'all'})
+    expect(readFirstCut({...settings,imageSources:'https://example.org'})).toBeNull()
+    expect(readFirstCut({...settings,visuals:false,imageSources:'all'})).not.toHaveProperty('imageSources')
     for (const value of [null,{},[],{style:'toString',score:true},{style:'clean',score:false},{style:'punchy',score:'yes'}])
       expect(readFirstCut(value)).toBeNull()
   })

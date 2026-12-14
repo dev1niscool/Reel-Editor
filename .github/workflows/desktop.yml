@@ -147,11 +147,12 @@ jobs:
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
           cat > notes.md <<EOF
-          **New in 0.3.0**
+          **New in 0.4.0**
 
-          - Connect Codex or Claude and import a recording to get automatic photos and video B-roll. Reel Editor checks your Library first and can send short searches to Wikimedia Commons for media marked CC0. Disable automatic visuals before import to skip this. Review matches in Visuals.
-          - Pick your editing model in Settings. Codex uses your ChatGPT plan. Claude uses a separately billed Anthropic API key because third-party subscription sign-in requires Anthropic approval. Claude Pro and Max do not cover these requests. An edit may use several requests. Local editing remains free.
-          - Improved cover selection on short videos and muted cutaway clips.
+          - Import with Codex or Claude connected to get automatic photos from Flickr, NASA and iNaturalist alongside Wikimedia Commons. The editor checks your Library first. Turn off automatic visuals before import to skip online matching.
+          - Search across all four sources in Library or Visuals, or open Google Images separately in your browser.
+          - Review the creator, source and terms in the app. Exports with credited visuals include a separate credits file. Noncommercial, attribution and share-alike terms may apply. Review the source before sharing.
+          - No extra image service accounts are required. Local editing is free. Codex uses your ChatGPT plan. Claude requires a separately billed Anthropic API key because third-party subscription login requires Anthropic approval.
 
           Download the Windows x64 installer, the Apple silicon disk image for macOS 15 or later, or the Linux x64 archive.
 

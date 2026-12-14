@@ -16,15 +16,16 @@ const tokens = (name:string) => name.normalize('NFKC').toLowerCase().match(/[\p{
 // verbatim. Never send a line of dialogue or a filename as a fallback.
 const subjects = new Set((
   'ocean oceans waves sea beach beaches cliff cliffs coast island islands mountain mountains sky sunrise sunset clouds rain waterfall waterfalls ' +
-  'snow river lake forest trees tree flowers flower garden plant plants park woods desert sun earth moon stars planet space galaxy galaxy ' +
+  'snow river lake forest trees tree flowers flower garden plant plants park woods desert sun earth moon stars planet space galaxy mars venus saturn jupiter neptune uranus pluto mercury rocket astronaut astronauts nebula galaxies orbit eclipse comet cosmos hubble apollo artemis asteroid universe lunar nasa ' +
   'coffee beans espresso tea chocolate bread dough sourdough bakery flour loaf pizza recipe kitchen fruit apples apple lemon cheese pasta ' +
   'bicycle bike car cars bus train boat boats ship airplane plane airport traffic bridge tower house buildings city skyline street road travel ' +
   'camera smartphone laptop computer keyboard screen monitor headphones microphone guitar piano violin books book notebook pencil painting paint ' +
   'electricity battery robot robots factory solar wind energy software programming technology internet server data satellite telescope ' +
-  'gym running hiking skiing skating surfing swimming football tennis basketball baseball cycling bicycle sports yoga exercise workout shoes marathon ' +
-  'elephant lion tiger horse dog cat dogs cats bird birds dolphin whale fish turtle animals wildlife butterfly bee honey cows farm farming ' +
-  'playa montañas café bosque montaña mar cielo soleil plage forêt soleil lago jardin jardín'
+  'gym running hiking skiing skating surfing swimming football tennis basketball baseball cycling sports yoga exercise workout shoes marathon ' +
+  'fox wolf bear panda penguin shark otter koala zebra giraffe eagle hawk orchid rose sunflower deer owl rabbit squirrel frog monkey leopard cheetah gorilla parrot coral flamingo penguins dinosaur elephant lion tiger horse dog cat dogs cats bird birds dolphin whale fish turtle animals wildlife butterfly bee honey cows farm farming ' +
+  'playa montañas café bosque montaña mar cielo soleil plage forêt lago jardin jardín'
 ).split(' '))
+for (const phrase of ['milky way','black hole','solar eclipse','solar system','space station','northern lights','bald eagle','polar bear','red fox','coral reef']) subjects.add(phrase)
 const generic = new Set(('the and just can what very also words have was has had how want only like that they but really going later here thing now there this for from with always about into could before after never when just are not').split(' '))
 const privateContext = /\b(?:name|named|address|email|password|passcode|secret|credential|confidential|username|patient|diagnosis|account|token|passport|contact|private|phone|pin|login|ssn)\b|@|https?:|www\.|[\\/]/i
 const clean = (w:Word) => w.w.normalize('NFKC').trim().replace(/^[“"'(¿¡]+|[.,!?…。，！？)"”']+$/gu,'')
@@ -35,8 +36,8 @@ function topicAt(words:Word[],start:number,last:number):string|null {
   const context = words.slice(Math.max(0,start-3),last+3).map(w=>w.w).join(' ')
   if (privateContext.test(context)) return null
   // Do not lowercase unknown capitalized names and pass them on as topics.
-  if (snippet.some(s=>/\p{Lu}/u.test(s) && !subjects.has(s.toLowerCase()))) return null
   const q=snippet.join(' ').toLowerCase()
+  if (!subjects.has(q) && snippet.some(s=>/\p{Lu}/u.test(s) && !subjects.has(s.toLowerCase()))) return null
   return q.length >= 3 && q.length <= 60 ? q : null
 }
 
@@ -46,7 +47,7 @@ function bySubject(refs:string[], used:Set<string>) {
   const lookup=new Map<string,{asset:string; cost:number}>()
   for (const asset of refs) {
     if (used.has(asset)) continue
-    const stem = basename(asset,extname(asset)).replace(/^Commons (.+) - [a-f0-9]{8}$/i,'$1')
+    const stem = basename(asset,extname(asset)).replace(/^(?:Commons|Flickr|NASA|iNaturalist) (.+) - [a-f0-9]{8}$/i,'$1')
     const parts=tokens(stem)
     for(let i=0;i<parts.length;i++) for(let n=1;n<=4 && i+n<=parts.length;n++) {
       const term=parts.slice(i,i+n).join(' ')
@@ -130,7 +131,7 @@ function plan(ctx:ToolContext,p:Project,t:Transcript,refs:string[]) {
 
 type VisualPass = {added:string[]; summary:(renderedBroll:unknown)=>string}
 
-export async function addFirstVisuals(ctx:ToolContext,session?:AbortSignal):Promise<VisualPass> {
+export async function addFirstVisuals(ctx:ToolContext,session?:AbortSignal,imageSources:'commons'|'all'='commons'):Promise<VisualPass> {
   const skip = (summary=''):VisualPass => ({added:[],summary:()=>summary})
   if (!ctx.visualPlan || session?.aborted) return skip()
   const {p,t}=await load(ctx)
@@ -153,7 +154,7 @@ export async function addFirstVisuals(ctx:ToolContext,session?:AbortSignal):Prom
         if (signal.aborted || attempts>=10)break
         attempts++
         try {
-          const ref=await ctx.host.findStock(slot.topic,kind,signal,used)
+          const ref=await ctx.host.findStock(slot.topic,kind,signal,used,imageSources)
           if (!ref || signal.aborted || fetched.has(ref))continue
           const file=resolveAsset(ctx,ref)
           if(!file || !/^Library\/(?:Images|B-roll)\//.test(file.ref))continue

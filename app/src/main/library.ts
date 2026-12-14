@@ -8,6 +8,7 @@ import { checkedLocalStat, ensureLocalDirectory, localStat } from './local-files
 import type { DropResult, LibraryBin } from '../shared/api'
 import type { RunEngine } from './engine'
 import { logDuration } from './diagnostics'
+import { readVisualCredit } from './visual-credits'
 
 export const VIDEO_EXT = new Set(['.mp4', '.mov', '.m4v', '.mkv', '.webm', '.avi', '.mts'])
 export const AUDIO_EXT = new Set(['.mp3', '.m4a', '.wav', '.aac', '.flac', '.ogg'])
@@ -47,7 +48,9 @@ export async function listLibrary(): Promise<LibraryBin[]> {
       const p = join(dir, name)
       const st = localStat(p, dir)
       if (!st?.isFile()) continue
-      files.push({ name, path: p, url: mediaUrl(p, st.mtimeMs), size: st.size, modifiedAt: st.mtime.toISOString() })
+      const credit = (key === 'images' || key === 'broll') && /^(?:Commons|NASA|iNaturalist|Flickr) .+ - [a-f0-9]{8}\./.test(name)
+        ? await readVisualCredit('Library/' + BIN_FOLDERS[key] + '/' + name) : undefined
+      files.push({ name, path: p, url: mediaUrl(p, st.mtimeMs), size: st.size, modifiedAt: st.mtime.toISOString(), ...(credit ? { credit } : {}) })
     }
     files.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt))
     out.push({ key, label: LABELS[key], dir, files })

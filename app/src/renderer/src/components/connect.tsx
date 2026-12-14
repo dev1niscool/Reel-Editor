@@ -5,6 +5,7 @@ import { Progress, Spinner } from './ui'
 import { Icon } from './icons'
 import { Details, fileSize } from './Software'
 import { useEditingProvider } from './provider'
+import { PHOTO_SOURCES, VISUAL_TERMS } from './PhotoCredits'
 import { ModelPicker, type ModelPreferences } from './ProviderModels'
 
 export const USING_CODEX = 'Using ChatGPT through the Codex CLI.'
@@ -19,7 +20,9 @@ export function ProviderDisclosure({ anthropic = false }: { anthropic?: boolean 
           ? 'Your key authenticates API requests.'
           : 'Codex sends account and session details.'} Your video, audio and images stay on your computer.</p>
         <h3>Automatic visuals</h3>
-        <p data-testid={anthropic ? 'claude-visuals-consent' : 'visuals-consent'}>Connected edits can add photos and video B-roll from your Library and Wikimedia Commons. This is on by default and sends short topics from your transcript to Wikimedia. You can turn it off before importing.</p>
+        <p data-testid={anthropic ? 'claude-visuals-consent' : 'visuals-consent'}>
+          By default, connected edits use your Library and send short search terms from your transcript to {PHOTO_SOURCES} to find photos and video B-roll. You can turn this off before import. {VISUAL_TERMS}
+        </p>
       </div>
     </div>
   )

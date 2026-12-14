@@ -1,15 +1,19 @@
-// Manual Commons browsing accepts search text and opaque result IDs. Optional first-edit
+// Manual photo browsing accepts search text and opaque result IDs. Optional first-edit
 // lookups use a separate service. Neither accepts URLs, library paths or supplied credits.
 import { nativeImage } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
-import type { LibraryFile, ReelApi, StockImage } from '../shared/api'
+import type { LibraryFile, PhotoSource, ReelApi, StockImage, VisualCredit } from '../shared/api'
 import { binDir, reelEditorRoot } from './paths'
 import { mediaUrl } from './media-url'
 import { ensureLocalDirectory } from './local-files'
-import { qualitySize, relevance, stockTopic, videoDownload, VIDEO_LIMIT, type StockInfo, type StockKind } from './auto-stock'
+import { photoSize, qualitySize, relevance, stockTopic, videoDownload, VIDEO_LIMIT, type StockInfo, type StockKind } from './auto-stock'
 import { sanitizeStockVideo } from './stock-video'
+import { nasaImages, nasaTopic } from './nasa-images'
+import { natureImages, natureTopic } from './nature-images'
+import { flickrImages } from './flickr-images'
+import type { PhotoCandidate, ReadPhotoJson } from './photo-source'
 
 const COMMONS = 'https://commons.wikimedia.org'
 const USER_AGENT = 'ReelEditor/1.0 (https://github.com/dev1niscool/Reel-Editor)'
@@ -18,7 +22,7 @@ const PREVIEW_BYTES = 512 * 1024
 const IMPORT_BYTES = 12 * 1024 * 1024
 const CACHE_MS = 30 * 60_000
 const error = (code: string, userMessage: string) => ({ code, userMessage })
-const invalid = () => error('STOCK_INVALID', 'Wikimedia Commons did not return a usable image.')
+const invalid = () => error('STOCK_INVALID', 'The source did not return a usable image.')
 
 interface Options {
   request: typeof fetch
@@ -26,13 +30,9 @@ interface Options {
 }
 
 type Mime = 'image/jpeg' | 'image/png'
-type Credits = Pick<StockImage, 'title' | 'author' | 'license' | 'source'>
-interface Candidate {
-  credit: Credits
-  mime: Mime
-  preview: string
-  download: string
-}
+type Credits = VisualCredit
+type Candidate = Omit<PhotoCandidate, 'score'>
+type SearchService = Exclude<PhotoSource, 'all'>
 
 interface Page {
   ns?: number
@@ -72,7 +72,8 @@ function commonsFile(page: Page, info: StockInfo) {
   if (!file || file.length > 255 || /[\\/%?#<>:\p{Cc}\p{Cf}\p{Cs}]/u.test(file)) return null
   const title = file.replace(/\.[^.]+$/, '').replaceAll('_', ' ').trim()
   const source = COMMONS + '/wiki/File:' + encodeURIComponent(file)
-  const credit = { title, author: artist(meta.Artist?.value) || 'Unknown creator', license: 'CC0', source }
+  const credit = { title, author: artist(meta.Artist?.value) || 'Unknown creator', license: 'CC0', source,
+    provider: 'Wikimedia Commons', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' }
   return { file, credit }
 }
 
@@ -100,9 +101,10 @@ function candidate(page: Page): Candidate | null {
 
 async function read(request: typeof fetch, url: string, mime: string, limit: number, signal: AbortSignal): Promise<Buffer> {
   signal.throwIfAborted()
+  const accepted = mime === 'rss' ? ['text/xml', 'application/rss+xml', 'application/xml'] : [mime]
   const response = await request(url, {
     method: 'GET', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
-    headers: { 'User-Agent': USER_AGENT, Accept: mime, 'Cache-Control': 'no-store' }, signal
+    headers: { 'User-Agent': USER_AGENT, Accept: accepted.join(', '), 'Cache-Control': 'no-store' }, signal
   })
   const reader = response.body?.getReader()
   if (!reader) throw invalid()
@@ -110,7 +112,7 @@ async function read(request: typeof fetch, url: string, mime: string, limit: num
   signal.addEventListener('abort', cancel, { once: true })
   try {
     if (response.status !== 200 || response.redirected || (response.url && response.url !== url)
-      || response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== mime
+      || !accepted.includes(response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() ?? '')
       || Number(response.headers.get('content-length')) > limit) throw invalid()
     const chunks: Uint8Array[] = []
     let size = 0
@@ -165,8 +167,11 @@ async function picture(request: typeof fetch, item: Candidate, preview: boolean,
   const limit = preview ? PREVIEW_BYTES : IMPORT_BYTES
   const raw = await read(request, preview ? item.preview : item.download, item.mime, limit, signal)
   const [width, height] = dimensions(raw, item.mime)
-  if (!width || !height || width > (preview ? 330 : 1920) || height > (preview ? 1000 : 3840)) throw invalid()
-  if (automatic && !qualitySize(width, height)) throw invalid()
+  const commons = item.credit.provider === 'Wikimedia Commons'
+  const maxWidth = preview ? (commons ? 330 : 640) : (commons ? 1920 : 2048)
+  if (!width || !height || width > maxWidth || height > (preview ? 1000 : 3840) || width * height > 8_000_000) throw invalid()
+  const smallCard = item.credit.provider === 'Flickr' || item.credit.provider === 'iNaturalist'
+  if (automatic && !(smallCard ? photoSize : qualitySize)(width, height)) throw invalid()
   const image = nativeImage.createFromBuffer(raw)
   const size = image.getSize()
   if (image.isEmpty() || size.width !== width || size.height !== height) throw invalid()
@@ -186,10 +191,12 @@ async function save(item: { credit: Credits; mime: Mime | 'video/mp4' }, data: B
   signal?.throwIfAborted()
   const title = item.credit.title.replace(/[^\p{L}\p{N} -]+/gu, ' ').replace(/\s+/g, ' ').slice(0, 50).trim()
   const suffix = item.mime === 'video/mp4' ? 'mp4' : item.mime === 'image/png' ? 'png' : 'jpg'
-  const name = 'Commons ' + title + ' - ' + randomUUID().slice(0, 8) + '.' + suffix
+  const credit = item.credit
+  const provider = credit.provider === 'Wikimedia Commons' ? 'Commons' : credit.provider
+  if (!['Commons', 'NASA', 'iNaturalist', 'Flickr'].includes(provider)) throw invalid()
+  const name = provider + ' ' + title + ' - ' + randomUUID().slice(0, 8) + '.' + suffix
   const path = join(dir, name)
   const sidecar = join(dir, '.' + name + '.credits.json')
-  const credit = { ...item.credit, provider: 'Wikimedia Commons', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' }
   const file = await fs.open(path, 'wx', 0o600)
   let credits: fs.FileHandle | undefined
   let complete = false
@@ -200,7 +207,7 @@ async function save(item: { credit: Credits; mime: Mime | 'video/mp4' }, data: B
     const st = await file.stat()
     signal?.throwIfAborted()
     complete = true
-    return { name, path, size: st.size, url: mediaUrl(path, st.mtimeMs), modifiedAt: st.mtime.toISOString() }
+    return { name, path, credit: { ...credit }, size: st.size, url: mediaUrl(path, st.mtimeMs), modifiedAt: st.mtime.toISOString() }
   } finally {
     await Promise.all([file.close(), credits?.close()])
     if (!complete) {
@@ -208,6 +215,47 @@ async function save(item: { credit: Credits; mime: Mime | 'video/mp4' }, data: B
       if (credits) await fs.unlink(sidecar).catch(() => {})
     }
   }
+}
+
+const external = { flickr: flickrImages, nasa: nasaImages, inaturalist: natureImages }
+const services: SearchService[] = ['commons', 'flickr', 'nasa', 'inaturalist']
+
+function parseQuery(value: unknown) {
+  const query = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : ''
+  if (query.length > 100 || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(query)) throw error('STOCK_QUERY', 'Use up to 100 characters for your search.')
+  return query
+}
+
+// Parsers construct fixed provider endpoints. All metadata and pixels go through
+// the same bounded, credential-free transport. A failed service is isolated.
+function metadata(request: typeof fetch): ReadPhotoJson {
+  return async (url, signal, format) => {
+    const raw = await read(request, url, format ?? 'application/json', 2 * 1024 * 1024, signal)
+    const text = raw.toString('utf8')
+    return format === 'rss' ? text : JSON.parse(text)
+  }
+}
+
+async function manualPhotos(request: typeof fetch, query: string, source: PhotoSource, deadline: AbortSignal): Promise<Candidate[]> {
+  const selected = source === 'all' ? services : [source]
+  const groups = await Promise.allSettled(selected.map(async service => {
+    const signal = AbortSignal.any([deadline, AbortSignal.timeout(8000)])
+    if (service === 'commons') {
+      const pages = await pagesFor(request, query, signal)
+      return pages.map(candidate).filter(item => item !== null)
+    }
+    return external[service](query, signal, metadata(request))
+  }))
+  if (groups.every(g => g.status === 'rejected')) throw invalid()
+  // Round-robin prevents the first source from occupying every preview slot.
+  const photos: Candidate[] = []
+  for (let i = 0; i < RESULTS; i++) {
+    for (const group of groups) {
+      if (group.status === 'fulfilled' && group.value[i]) photos.push(group.value[i])
+      if (photos.length === RESULTS) return photos
+    }
+  }
+  return photos
 }
 
 export function createStockLibrary({ request, openExternal }: Options): ReelApi['stock'] {
@@ -223,16 +271,22 @@ export function createStockLibrary({ request, openExternal }: Options): ReelApi[
   }
 
   return {
-    async search(input) {
-      const query = typeof input === 'string' ? input.trim().replace(/\s+/g, ' ') : ''
+    async googleImages(input) {
+      const q = parseQuery(input)
+      if (!q) throw error('STOCK_QUERY', 'Enter a subject to search.')
+      const params = new URLSearchParams({ udm: '2', safe: 'active', q })
+      try { await openExternal('https://www.google.com/search?' + params) }
+      catch { throw error('STOCK_SOURCE', 'Could not open Google Images in your browser.') }
+    },
+    async search(input, source = 'commons') {
+      const query = parseQuery(input)
       if (!query) return []
-      if (query.length > 100 || /[\p{Cc}\p{Cf}]/u.test(query)) throw error('STOCK_QUERY', 'Use up to 100 characters for your search.')
+      if (source !== 'all' && !services.includes(source)) throw error('STOCK_QUERY', 'Select a listed image source.')
       if (searching) throw error('STOCK_BUSY', 'Please wait for your previous search to finish.')
       searching = true
       try {
         const deadline = AbortSignal.timeout(18_000)
-        const pages = await pagesFor(request, query, deadline)
-        const items = pages.map(candidate).filter((item) => item !== null)
+        const items = await manualPhotos(request, query, source, deadline)
         const found = new Map<string, Candidate>()
         const previews: StockImage[] = []
         let next = 0
@@ -257,7 +311,7 @@ export function createStockLibrary({ request, openExternal }: Options): ReelApi[
         return previews.filter(Boolean)
       } catch {
         // Fetch errors can contain the query or URL. Never surface or log them.
-        throw error('STOCK_SEARCH', 'Could not get photos from Wikimedia Commons. Check your connection and try again.')
+        throw error('STOCK_SEARCH', 'Could not get photos from the selected sources. Check your connection and try again.')
       } finally {
         searching = false
       }
@@ -306,18 +360,40 @@ function autoCandidate(page: Page, topic: string, kind: StockKind): { item: Auto
   return download ? { item: { mime: 'video/webm', credit: entry.credit, download }, score } : null
 }
 
+type Ranked = { item: AutomaticCandidate; score: number }
+
+async function automaticMatches(request: typeof fetch, topic: string, kind: StockKind, signal: AbortSignal, expanded: boolean) {
+  const commons = async (): Promise<Ranked[]> => {
+    const pages = await pagesFor(request, topic, signal, kind)
+    return pages.map(page => autoCandidate(page, topic, kind)).filter(option => option !== null)
+  }
+  const tasks = [commons()]
+  // Keep each automatic subject to one specialist or general photo service
+  // alongside Commons. No Google search or arbitrary web fetch in the edit loop.
+  if (expanded && kind === 'image') {
+    const search = nasaTopic(topic) ? nasaImages : natureTopic(topic) ? natureImages : flickrImages
+    const bonus = search === flickrImages ? 0 : 18
+    tasks.push(search(topic, signal, metadata(request)).then(items => items
+      .filter(item => item.score > 0).map(item => ({ item, score: item.score + bonus }))))
+  }
+  const ranked = (await Promise.all(tasks.map(task => task.catch(() => [])))).flat()
+  ranked.sort((a,b) => b.score - a.score)
+  // If the top download fails, give a different provider a chance.
+  const other = ranked.findIndex(entry => entry.item.credit.provider !== ranked[0].item.credit.provider)
+  if (other > 1) ranked.splice(1, 0, ranked.splice(other, 1)[0])
+  return ranked
+}
+
 /** One optional first-edit lookup. No renderer state, browsing history or persistent query cache.
  * The caller controls consent, the edit-wide deadline and the shared set of reserved source pages. */
 export function createAutoStock(request: typeof fetch) {
-  return async (query: string, kind: StockKind, signal: AbortSignal, used: Set<string>): Promise<string | null> => {
+  return async (query: string, kind: StockKind, signal: AbortSignal, used: Set<string>, imageSources: 'commons' | 'all' = 'commons'): Promise<string | null> => {
     const topic = stockTopic(query)
     if (!topic || (kind !== 'image' && kind !== 'video') || signal.aborted) return null
     const network = () => AbortSignal.any([signal, AbortSignal.timeout(9000)])
     try {
       const root = reelEditorRoot()
-      const pages = await pagesFor(request, topic, network(), kind)
-      const options = pages.map(page => autoCandidate(page, topic, kind)).filter(option => option !== null)
-        .sort((a, b) => b.score - a.score)
+      const options = await automaticMatches(request, topic, kind, network(), imageSources === 'all')
       const tried = new Set<string>()
       for (const { item } of options) {
         if (signal.aborted || tried.size === 2 || root !== reelEditorRoot()) break

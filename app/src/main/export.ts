@@ -3,6 +3,7 @@ import { basename, dirname, join } from 'node:path'
 import { binDir, projectsDir, reelEditorRoot } from './paths'
 import { isLocalAbsolutePath, isStrictlyInsideFolder } from './inside-folder'
 import { checkedLocalStat, ensureLocalDirectory } from './local-files'
+import { visualCredits } from './visual-credits'
 import type { ExportResult, ProjectJson, VersionInfo } from '../shared/api'
 
 function safeFileName(s: unknown): string {
@@ -34,8 +35,20 @@ export async function copyExport(v: VersionInfo, current: ProjectJson): Promise<
   }
   // The current title and post can be edited without re-rendering the movie.
   // Older versions retain the metadata captured at the time they were rendered.
-  const project: ProjectJson = v.n !== current.version && available.has('project.json')
-    ? JSON.parse(await fs.readFile(join(dir, 'project.json'), 'utf8')) : current
+  const latest = v.n === current.version
+  let snapshot: ProjectJson | undefined
+  if (available.has('project.json')) {
+    try { snapshot = JSON.parse(await fs.readFile(join(dir, 'project.json'), 'utf8')) }
+    catch (err) {
+      // Older exports still require their saved title and post. The latest
+      // export can use editable metadata even if its snapshot is unreadable.
+      if (!latest) throw err
+    }
+  }
+  const project = latest ? current : snapshot ?? current
+  // An unsaved visual change does not alter the frames in the rendered MP4.
+  const rendered = available.has('project.json') ? snapshot : latest ? current : undefined
+  const credits = await visualCredits(rendered?.broll)
   const tags = (Array.isArray(project.post?.hashtags) ? project.post.hashtags : [])
     .map(h => String(h).trim()).filter(Boolean).map(h => h.startsWith('#') ? h : '#' + h).join(' ')
   const caption = [project.post?.caption ?? '', tags].filter(Boolean).join('\n\n')
@@ -53,17 +66,22 @@ export async function copyExport(v: VersionInfo, current: ProjectJson): Promise<
         created.push(target)
         return target
       }
-      const captionFile = stem + ' caption.txt'
+      const writeText = async (suffix: string, text: string) => {
+        const target = stem + suffix
+        const handle = await fs.open(target, 'wx')
+        created.push(target)
+        try { await handle.writeFile(text) }
+        finally { await handle.close() }
+        return target
+      }
       // The small text file reserves a name before any expensive media copies.
-      const handle = await fs.open(captionFile, 'wx')
-      created.push(captionFile)
-      try { await handle.writeFile(caption + '\n') }
-      finally { await handle.close() }
+      const captionFile = await writeText(' caption.txt', caption + '\n')
+      const creditsFile = credits ? await writeText(' credits.txt', credits) : undefined
       const srt = await copy('export.srt', '.srt')
       const vtt = await copy('export.vtt', '.vtt')
       const cover = await copy('cover.png', ' cover.png')
       const video = (await copy('export.mp4', '.mp4'))!
-      return { folder, video, cover, caption, captionFile, srt, vtt }
+      return { folder, video, cover, caption, captionFile, srt, vtt, ...(creditsFile ? { creditsFile } : {}) }
     } catch (err) {
       await Promise.allSettled(created.map(file => fs.unlink(file)))
       if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err

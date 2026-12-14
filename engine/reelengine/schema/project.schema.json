@@ -14,7 +14,8 @@
       "properties": {
         "style": { "enum": ["natural", "story", "punchy"] },
         "score": { "type": "boolean", "description": "Match one of the included original pieces locally." },
-        "visuals": { "type": "boolean", "description": "Allow automatic matching of local media and short topic searches on Wikimedia Commons during this connected first edit." }
+        "visuals": { "type": "boolean", "description": "Allow automatic matching of local media and short topic searches during this connected first edit." },
+        "imageSources": { "enum": ["commons", "all"], "description": "New imports may also use Flickr, NASA and iNaturalist. Older imports keep their original Wikimedia scope." }
       }
     },
     "id": { "type": "string", "minLength": 1 },

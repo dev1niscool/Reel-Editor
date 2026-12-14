@@ -2,7 +2,7 @@
   "name": "reel-editor",
   "private": true,
   "description": "Free, open-source desktop video editor for Windows, macOS and Linux. Cut by transcript, add automatic B-roll and word-timed captions, and mix music locally. Optional AI editing with Codex or Claude.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "license": "MIT",
   "workspaces": [
     "app",

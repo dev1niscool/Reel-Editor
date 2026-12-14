@@ -18,6 +18,7 @@ import { FirstRun } from './screens/FirstRun'
 import { Script } from './screens/Script'
 import { Connect } from './screens/Connect'
 import { createFromFiles, describeSorted } from './screens/create'
+import { PHOTO_SOURCES, VISUAL_TERMS } from './components/PhotoCredits'
 import { editingProvider, ProviderCtx, useEditingProvider } from './components/provider'
 
 type Notify = (text: string, kind?: 'error' | 'info') => void
@@ -55,7 +56,7 @@ export function AutomaticVisuals({ disabled = false }: { disabled?: boolean }) {
       <span>
         Automatically add photos and video B-roll
         <small id={description}>
-          Use your Library and Wikimedia Commons. When on, short topics from your transcript go to Wikimedia. Review the results in Visuals.
+          Use your Library and send short search terms from your transcript to {PHOTO_SOURCES}. {VISUAL_TERMS} Review credits in Visuals.
           {provider === 'Claude API' && <strong> Anthropic API charges apply even with automatic visuals off.</strong>}
         </small>
       </span>

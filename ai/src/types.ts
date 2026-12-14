@@ -28,7 +28,7 @@ export interface EngineHost {
   renderAnimation(template: string, params: Record<string, unknown>, outPath: string): Promise<string>;
   reelEditorRoot(): string;
   /** Desktop-owned media search. Only the approved first edit may invoke this. No provider can supply URLs. */
-  findStock?(topic: string, kind: 'image' | 'video', signal: AbortSignal, used: Set<string>): Promise<string | null>;
+  findStock?(topic: string, kind: 'image' | 'video', signal: AbortSignal, used: Set<string>, imageSources?: 'commons' | 'all'): Promise<string | null>;
 }
 
 export type ProviderId = 'codex-cli' | 'claude-api' | 'replay' | 'none';

@@ -40,7 +40,7 @@ export function ExportDialog({
   )
   if (phone) return (
     <Modal key="phone" onClose={onClose} wide testid="export-dialog" labelledBy="phone-title">
-      <SendToPhone video={result.video} caption={composed} onBack={() => setPhone(false)} />
+      <SendToPhone hasCredits={!!result.creditsFile} video={result.video} caption={composed} onBack={() => setPhone(false)} />
     </Modal>
   )
 
@@ -81,6 +81,12 @@ export function ExportDialog({
           {opened && <p className="muted-sm" data-testid="opened" role="status">Opened in {FOLDER_APP}.</p>}
         </div>
       </div>
+      {result.creditsFile && <div className="row export-credits">
+        <button className="btn small" data-testid="show-credits" onClick={() => show(result.creditsFile!)} title={'Show visual credits in ' + FOLDER_APP}>
+          <Icon name="script" size={15} /> Credits
+        </button>
+        <p className="muted-sm">Visual credits are in a separate file. Check usage terms and add any required credit to your post.</p>
+      </div>}
       <div className="stack export-caption">
         <div className="row">
           <label className="field-label" htmlFor="export-caption">Post caption</label>
