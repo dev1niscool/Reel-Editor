@@ -4,11 +4,11 @@
 
 Each desktop artifact contains one installer or archive, a matching `-sources.zip` companion and `SHA256SUMS.txt`. The companion includes the FFmpeg and FFprobe source and build scripts. Keep it next to every distributed installer. See [third-party licenses](../THIRD_PARTY.md).
 
-| Target | File for 0.4.0 | Installation |
+| Target | File for 0.4.1 | Installation |
 |---|---|---|
-| Windows x64 | `Reel-Editor-Setup-0.4.0-x64.exe` | Per-user NSIS installer. The app offers verified Microsoft setup if the media engine needs it. |
-| Apple silicon, macOS 15+ | `Reel-Editor-0.4.0-arm64.dmg` | Mount and drag Reel Editor to Applications. |
-| Linux x86-64 | `Reel-Editor-0.4.0-linux-x64.tar.gz` | Extract and run `reel-editor/reel-editor` from a graphical session. Use a system with glibc compatible with Ubuntu 24.04, GTK 3, NSS, ALSA and support for Chromium's sandbox. |
+| Windows x64 | `Reel-Editor-Setup-0.4.1-x64.exe` | Per-user NSIS installer. The app offers verified Microsoft setup if the media engine needs it. |
+| Apple silicon, macOS 15+ | `Reel-Editor-0.4.1-arm64.dmg` | Mount and drag Reel Editor to Applications. |
+| Linux x86-64 | `Reel-Editor-0.4.1-linux-x64.tar.gz` | Extract and run `reel-editor/reel-editor` from a graphical session. Use a system with glibc compatible with Ubuntu 24.04, GTK 3, NSS, ALSA and support for Chromium's sandbox. |
 
 On Windows, no separate setup is needed if the media engine loads successfully. At the first edit or model download, Reel Editor checks the installed Python modules locally. If the Microsoft Visual C++ v14 x64 runtime is missing or incompatible, the app asks before downloading Microsoft's installer. It shows the direct source, a temporary location under its app data directory and the Windows system directory. The visible Microsoft installer asks you to accept its terms and may require administrator approval. You can cancel.
 
@@ -16,7 +16,7 @@ The [runtime helper](../app/src/main/windows-runtime.ts) uses the version-specif
 
 The default Windows installer is unsigned. On macOS, an ad hoc seal checks bundle integrity. It does not establish a verified publisher, and the app has no Apple notarization. The OS may warn or block first launch. Verify the source of the release and compare the checksum before installing. A checksum detects file corruption but cannot authenticate the publisher.
 
-From the download directory on Linux use `sha256sum --check SHA256SUMS.txt`. On macOS use `shasum -a 256 --check SHA256SUMS.txt`. These commands check every listed file. When downloading only your platform's installer from a multi-platform release, hash that file alone and compare its line. On Windows, `Get-FileHash .\Reel-Editor-Setup-0.4.0-x64.exe -Algorithm SHA256` prints the expected type of hash.
+From the download directory on Linux use `sha256sum --check SHA256SUMS.txt`. On macOS use `shasum -a 256 --check SHA256SUMS.txt`. These commands check every listed file. When downloading only your platform's installer from a multi-platform release, hash that file alone and compare its line. On Windows, `Get-FileHash .\Reel-Editor-Setup-0.4.1-x64.exe -Algorithm SHA256` prints the expected type of hash.
 
 ## Native builds
 
@@ -43,7 +43,7 @@ The macOS or Linux checkout path should contain no spaces. On Windows, pass `-Ms
 [Desktop installers](../.github/workflows/desktop.yml) has two triggers.
 
 * A manual GitHub Actions run builds, installs and tests all three platforms. The resulting artifacts are retained for 14 days. A manual run never publishes.
-* A push of a version tag such as `v0.4.0` also creates a GitHub release, only after all three builds and installer tests pass. The tag must match the app, AI and root package versions. A separate job with repository contents write permission checks each SHA-256 manifest, compares all source archives and uploads exactly the installers, the source companion and a combined manifest. It runs no checkout or build commands.
+* A push of a version tag such as `v0.4.1` also creates a GitHub release, only after all three builds and installer tests pass. The tag must match the app, AI and root package versions. A separate job with repository contents write permission checks each SHA-256 manifest, compares all source archives and uploads exactly the installers, the source companion and a combined manifest. It runs no checkout or build commands.
 
 The build jobs have read access to repository contents. They use pinned action revisions and hosted compiler toolchains. The release job uses the built-in GitHub token. The workflow needs no publisher credentials. Do not distribute an installer if the corresponding source is missing. Retain the source as long as the binary is available.
 

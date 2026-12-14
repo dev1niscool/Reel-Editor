@@ -147,7 +147,7 @@ jobs:
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
           cat > notes.md <<EOF
-          **New in 0.4.0**
+          **New in 0.4.1**
 
           - Import with Codex or Claude connected to get automatic photos from Flickr, NASA and iNaturalist alongside Wikimedia Commons. The editor checks your Library first. Turn off automatic visuals before import to skip online matching.
           - Search across all four sources in Library or Visuals, or open Google Images separately in your browser.

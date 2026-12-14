@@ -7,7 +7,7 @@
   -Publisher additionally requires the installer certificate's CN to match (give the CN value or a full DN). That is
   what win.azureSignOptions.publisherName (RS_AZURE_PUBLISHER) must match.
 .EXAMPLE
-  powershell -NoProfile -File packaging\check-win-signatures.ps1 -Unpacked app\release\win-unpacked -Installer app\release\Reel-Editor-Setup-0.4.0-x64.exe
+  powershell -NoProfile -File packaging\check-win-signatures.ps1 -Unpacked app\release\win-unpacked -Installer app\release\Reel-Editor-Setup-0.4.1-x64.exe
 #>
 param(
   [Parameter(Mandatory)][string]$Unpacked,

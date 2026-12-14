@@ -6,7 +6,7 @@ Reel Editor runs these programs in separate processes. The build uses FFmpeg 7.1
 
 Extract the matching `Reel-Editor-<version>-sources.zip` from the installer download. It contains this recipe, the archives listed in `packaging/ffmpeg/sources.txt`, additional sources for the Python wheels and `SHA256SUMS.txt`. Run the commands below from the extracted top-level directory. The same commands work from a regular repository checkout.
 
-`build.sh` reads `packaging/ffmpeg/src/` in the source ZIP first. In a repository checkout it fetches missing tarballs over HTTPS from the upstream URLs in `sources.txt`. Both paths verify SHA-256 before extraction. Use a new work directory after changing the recipe or a library. Keep spaces out of the work directory path because several upstream configure scripts split compiler flags on spaces.
+`build.sh` reads `packaging/ffmpeg/src/` in the source ZIP first. In a repository checkout it fetches missing tarballs over HTTPS from the URLs in `sources.txt`. For FreeType, the build uses the MacPorts mirror and retries via Buildroot if the download fails. The original GNU Savannah archive and both mirrors have the same pinned SHA-256. All paths verify SHA-256 before extraction. Use a new work directory after changing the recipe or a library. Keep spaces out of the work directory path because several upstream configure scripts split compiler flags on spaces.
 
 ## Build on the target platform
 

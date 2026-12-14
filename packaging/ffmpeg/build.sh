@@ -57,20 +57,30 @@ if [ -f "$ST/inputs" ] && [ "$(cat "$ST/inputs")" != "$inputs" ]; then
 fi
 printf '%s\n' "$inputs" > "$ST/inputs"
 
-# Look a source up in sources.txt, download it if needed, verify it. Prints nothing; sets F_FILE.
+download() {
+  echo "download $1"
+  curl --connect-timeout 30 --max-time 300 --proto '=https' --proto-redir '=https' -fsSL --retry 3 -A "reel-editor-packaging/1.0" -o "$2" "$1"
+}
+
+# Look a source up in sources.txt, download it if needed, verify it and set F_FILE.
 fetch() {
-  local name="$1" line file want url
+  local name="$1" line file want url archive
   line="$(grep -v '^#' "$HERE/sources.txt" | awk -F'\t' -v n="$name" '$1==n {print; exit}')"
   [ -n "$line" ] || { echo "no such source: $name"; exit 1; }
   file="$(echo "$line" | cut -f2)"; want="$(echo "$line" | cut -f3)"; url="$(echo "$line" | cut -f4)"
-  if [ ! -f "$SRC/$file" ] && [ -f "$HERE/src/$file" ]; then cp "$HERE/src/$file" "$SRC/$file"; fi
-  if [ ! -f "$SRC/$file" ]; then
-    echo "download $url"
-    curl --connect-timeout 30 --max-time 300 --proto '=https' --proto-redir '=https' -fsSL --retry 3 -A "reel-editor-packaging/1.0" -o "$SRC/$file.part" "$url"
-    mv "$SRC/$file.part" "$SRC/$file"
-  fi
-  [ "$(sha256 "$SRC/$file")" = "$want" ] || { echo "SHA-256 MISMATCH for $file (wanted $want)"; exit 1; }
   F_FILE="$SRC/$file"
+  archive="$F_FILE"
+  if [ ! -f "$F_FILE" ]; then
+    archive="$F_FILE.part"
+    if [ -f "$HERE/src/$file" ]; then
+      cp "$HERE/src/$file" "$archive"
+    elif ! download "$url" "$archive"; then
+      [ "$name" = freetype ] || exit 1
+      download "https://sources.buildroot.net/freetype/$file" "$archive"
+    fi
+  fi
+  [ "$(sha256 "$archive")" = "$want" ] || { echo "SHA-256 MISMATCH for $file (wanted $want)"; exit 1; }
+  if [ "$archive" != "$F_FILE" ]; then mv "$archive" "$F_FILE"; fi
 }
 
 # unpack <name>  -> $BLD/<name> (fresh copy, top directory stripped)
